@@ -135,6 +135,30 @@ tail -f logs/dingtalk_bot.log
 所以 `ConfigManager.save_config()` 的策略是：**先尝试原子替换，失败则退回「备份 + 原地写入」**，
 备份落在可写的 `logs/config.json.bak`。不要把 `save_config` 改回单纯的 `os.replace`。
 
+## 节假日数据的两层来源
+
+| 来源 | 位置 | 生效条件 |
+|------|------|---------|
+| 内置表 | `app/holiday.py` 的 `_HOLIDAYS_BY_YEAR` / `_WORKDAYS_BY_YEAR` | `config.json` 里没有 `holidays` / `workdays` |
+| 自定义表 | `config.json` 的 `holidays` / `workdays` | 只要存在就覆盖内置表 |
+
+Web 端「节假日」页签保存时写入的是 `config.json`，所以运维改放假安排不必重建镜像。
+`config.json` 里的格式：
+
+```json
+{
+  "holidays": {
+    "2027": { "春节": { "start": "2027-02-05", "end": "2027-02-13" } }
+  },
+  "workdays": { "2027": ["2027-01-31", "2027-02-14"] }
+}
+```
+
+节日也接受逐日列表写法 `{"元旦": ["2027-01-01", "2027-01-02"]}`。
+解析入口是 `holiday.py` 的 `_parse_holidays()` / `_parse_workdays()`。
+
+一般配置保存（`PUT /api/config`）不会动这两张表——它们不在 `CONFIG_PLAIN_FIELDS` 里。
+
 ## 修改代码后的验证清单
 
 1. `docker build` 通过
