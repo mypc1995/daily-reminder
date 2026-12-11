@@ -12,8 +12,10 @@ logger = logging.getLogger(__name__)
 
 # 节假日及调休数据，按年度分块
 #
-# 注：2027 年数据按公开预测草案整理（春节 9 天来自《全国年节及纪念日放假办法》
-# 修订草案）。国务院办公厅正式通知通常在当年 11 月底发布，届时如有出入请据此修订。
+# 数据来源：国务院办公厅关于 20XX 年部分节假日安排的通知
+#   2026：国办发明电〔2025〕7号（2025-11-04 发布）
+#   2027：国办发明电〔2026〕10号（2026-11-05 发布）
+# 每年 11 月底前后国办会发布次年安排，届时核对本表即可，无需改代码逻辑。
 _HOLIDAYS_BY_YEAR = {
     2026: {
         "元旦": [(2026, 1, 1), (2026, 1, 2), (2026, 1, 3)],
@@ -32,17 +34,23 @@ _HOLIDAYS_BY_YEAR = {
         ],
     },
     2027: {
+        # 2027-01-01(周五)至01-03(周日)，共3天，无调休
         "元旦": [(2027, 1, 1), (2027, 1, 2), (2027, 1, 3)],
-        # 草案 9 天：除夕(2/5 周五) + 初一至初八
+        # 2027-02-05(除夕 周五)至02-13(正月初八 周六)，共9天
         "春节": [
             (2027, 2, 5), (2027, 2, 6), (2027, 2, 7),
             (2027, 2, 8), (2027, 2, 9), (2027, 2, 10),
             (2027, 2, 11), (2027, 2, 12), (2027, 2, 13),
         ],
-        "清明节": [(2027, 4, 4), (2027, 4, 5), (2027, 4, 6)],
+        # 2027-04-03(周六)至04-05(周一)，共3天
+        "清明节": [(2027, 4, 3), (2027, 4, 4), (2027, 4, 5)],
+        # 2027-05-01(周六)至05-05(周三)，共5天
         "劳动节": [(2027, 5, 1), (2027, 5, 2), (2027, 5, 3), (2027, 5, 4), (2027, 5, 5)],
-        "端午节": [(2027, 6, 9), (2027, 6, 10), (2027, 6, 11)],
-        "中秋节": [(2027, 9, 15), (2027, 9, 16), (2027, 9, 17)],
+        # 2027-06-09(周三)，共1天
+        "端午节": [(2027, 6, 9)],
+        # 2027-09-15(周三)，共1天
+        "中秋节": [(2027, 9, 15)],
+        # 2027-10-01(周五)至10-07(周四)，共7天
         "国庆节": [
             (2027, 10, 1), (2027, 10, 2), (2027, 10, 3),
             (2027, 10, 4), (2027, 10, 5), (2027, 10, 6), (2027, 10, 7),
@@ -59,13 +67,14 @@ _WORKDAYS_BY_YEAR = {
         (2026, 9, 20),
         (2026, 10, 10),
     },
-    # 2027 调休补班日（草案预测，待 2026 年 11 月底正式通知后核对）
+    # 2027 调休补班日（国办发明电〔2026〕10号）
     2027: {
-        # 春节 9 天前后调休：拿 2/20 周六 补班，把假期连休到 2/15
-        (2027, 2, 20),
-        # 劳动节 5/1-5/5：拿 4/25 周日 补班
-        (2027, 4, 25),
-        # 国庆 10/1-10/7：拿 9/26 周日、10/9 周六 补班，连休 10/1-10/8
+        # 春节调休：1月31日(周日)、2月14日(周日)上班
+        (2027, 1, 31),
+        (2027, 2, 14),
+        # 劳动节调休：5月8日(周六)上班
+        (2027, 5, 8),
+        # 国庆调休：9月26日(周日)、10月9日(周六)上班
         (2027, 9, 26),
         (2027, 10, 9),
     },
@@ -96,15 +105,16 @@ class HolidayManager:
     # ------------------------------------------------------------------ #
 
     def is_holiday(self, check_date: date) -> bool:
+        # 按被检查日期自身的年份取表：跨年时不必先 set_year
         t = (check_date.year, check_date.month, check_date.day)
-        for dates in self.holidays.values():
+        for dates in _HOLIDAYS_BY_YEAR.get(check_date.year, {}).values():
             if t in dates:
                 return True
         return False
 
     def is_workday(self, check_date: date) -> bool:
         t = (check_date.year, check_date.month, check_date.day)
-        if t in self.workdays:
+        if t in _WORKDAYS_BY_YEAR.get(check_date.year, set()):
             return True
         return check_date.weekday() < 5  # 周一到周五
 
@@ -143,26 +153,34 @@ class HolidayManager:
 
     def _get_holiday_name(self, check_date: date) -> str:
         t = (check_date.year, check_date.month, check_date.day)
-        for name, dates in self.holidays.items():
+        for name, dates in _HOLIDAYS_BY_YEAR.get(check_date.year, {}).items():
             if t in dates:
                 return name
         return ""
 
     def get_next_holidays(self, from_date: date = None, count: int = 2) -> List[Dict]:
+        """
+        未来最近的若干个法定节假日。
+
+        同时查 from_date 所在年份与下一年：只查当年表的话，
+        每年 12 月底「近期节假日」会整整显示「无」——元旦已经近在眼前，
+        却是下一年的日期。2027 年的安排在 2026 年 11 月底就已由国办发布。
+        """
         if from_date is None:
             from_date = date.today()
         all_holidays = []
-        for name, dates in self.holidays.items():
-            for d in dates:
-                hd = date(d[0], d[1], d[2])
-                if hd >= from_date:
-                    all_holidays.append(
-                        {
-                            "name": name,
-                            "date": hd,
-                            "days": self.get_days_until(hd, from_date),
-                        }
-                    )
+        for year in (from_date.year, from_date.year + 1):
+            for name, dates in _HOLIDAYS_BY_YEAR.get(year, {}).items():
+                for d in dates:
+                    hd = date(d[0], d[1], d[2])
+                    if hd >= from_date:
+                        all_holidays.append(
+                            {
+                                "name": name,
+                                "date": hd,
+                                "days": self.get_days_until(hd, from_date),
+                            }
+                        )
         all_holidays.sort(key=lambda x: x["date"])
         result = []
         seen = set()
