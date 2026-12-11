@@ -357,6 +357,8 @@ input:focus, select:focus {
 .year-chip.active { background: var(--brand); border-color: var(--brand); color: #fff; }
 
 .year-add { display: flex; gap: 8px; align-items: center; }
+.year-add input { flex: 0 0 90px; }
+.year-add .btn { white-space: nowrap; }
 .year-input { width: 90px; }
 
 .h-head {
@@ -399,8 +401,13 @@ input:focus, select:focus {
   display: flex;
   gap: 8px;
   margin: 12px 0 10px;
-  max-width: 320px;
+  max-width: 360px;
+  align-items: center;
 }
+
+/* 日期框让出宽度给按钮，按钮文字不许折行 */
+.chip-add input { flex: 1 1 auto; min-width: 0; }
+.chip-add .btn { flex: 0 0 auto; white-space: nowrap; }
 
 .chip-list { display: flex; flex-wrap: wrap; gap: 8px; min-height: 28px; }
 
