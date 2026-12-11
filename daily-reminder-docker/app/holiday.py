@@ -113,9 +113,19 @@ class HolidayManager:
         return False
 
     def is_workday(self, check_date: date) -> bool:
+        """
+        是否推送日。
+
+        规则：调休补班日照常推送，法定节假日一律不推送。
+          1) 补班日优先：即使是周六周日也要上班（国办安排里的「X月X日上班」）
+          2) 法定节假日：落在周一至周五的假期同样放假，不推送
+          3) 其余按周一至周五
+        """
         t = (check_date.year, check_date.month, check_date.day)
         if t in _WORKDAYS_BY_YEAR.get(check_date.year, set()):
             return True
+        if self.is_holiday(check_date):
+            return False
         return check_date.weekday() < 5  # 周一到周五
 
     def is_send_day(self, check_date: date = None) -> bool:

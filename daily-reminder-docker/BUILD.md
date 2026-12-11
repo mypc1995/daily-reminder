@@ -10,6 +10,7 @@ v1.1.0 起，`web.py` 接管了定时调度，**supercronic 与 crontab 已从�
 | 路径 | 来源 | 说明 |
 |------|------|------|
 | `app/` | 镜像层 `248531975` + 新增 | 应用模块 14 个（字节级还原）+ `web.py` / `pidlock.py` / `webui/` |
+| `tests/` | 新增 | 节假日与推送判定的回归测试（纯标准库，容器内可直接跑） |
 | `docker/entrypoint.sh` | 镜像层 `240cd656` + 改造 | 容器入口脚本，scheduler 分支改为启动 `web.py` |
 | `wheels/` | 镜像层 `0056e721` | 6 个离线 wheel：requests / lunardate / urllib3 / certifi / idna / charset_normalizer |
 | `requirements.txt` | 镜像层 `a7254f0b` | 构建期 pip 安装清单 |
@@ -138,7 +139,11 @@ tail -f logs/dingtalk_bot.log
 
 1. `docker build` 通过
 2. 容器起得来且健康检查为 `healthy`（`docker compose ps`）
-3. `./deploy.sh send` 手动推一次，看 `logs/dingtalk_bot.log` 的「消息发送完成」
-4. `docker compose exec daily-reminder python3 /app/main.py status` 输出正常
-5. 打开 `http://<目标机IP>:8090` 登录，仪表盘状态与实际一致
-6. 确认 `logs/cron.log` 或 `logs/dingtalk_bot.log` 次日 09:00 有真实推送记录
+3. 回归测试通过：
+   ```bash
+   docker exec daily-reminder python3 /app/tests/test_holiday.py
+   ```
+4. `./deploy.sh send` 手动推一次，看 `logs/dingtalk_bot.log` 的「消息发送完成」
+5. `docker compose exec daily-reminder python3 /app/main.py status` 输出正常
+6. 打开 `http://<目标机IP>:8090` 登录，仪表盘状态与实际一致
+7. 确认 `logs/cron.log` 或 `logs/dingtalk_bot.log` 次日 09:00 有真实推送记录

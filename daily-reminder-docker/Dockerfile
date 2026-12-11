@@ -36,6 +36,7 @@ RUN pip install --no-index --find-links=/tmp/wheels -r /tmp/requirements.txt \
 
 WORKDIR /app
 COPY app/ /app/
+COPY tests/ /app/tests/
 
 # 入口脚本
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
