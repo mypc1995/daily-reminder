@@ -31,7 +31,8 @@
   </header>
 
   <div id="warn-banner" class="banner hidden">
-    ⚠️ 当前仍在使用初始口令，请到「配置」页设置新的登录口令。
+    <span>⚠️ 当前仍在使用初始口令，服务器上的 <code>logs/initial-password.txt</code> 未被删除。</span>
+    <button id="btn-goto-password" class="link-btn" type="button">去修改口令 →</button>
   </div>
 
   <nav class="tabs">
@@ -164,7 +165,10 @@
 
       <div class="card">
         <div class="card-label">登录口令</div>
-        <p class="card-sub">留空表示不修改。修改后当前会话仍然有效，需要重新登录。</p>
+        <p class="card-sub">
+          留空表示不修改。<b>输入新口令后必须点击本卡片下方的「保存配置」按钮才会生效</b>，
+          生效后服务器上的初始口令文件会自动删除。
+        </p>
         <div class="form-grid">
           <label class="field span2">
             <span>新口令（至少 6 位）</span>

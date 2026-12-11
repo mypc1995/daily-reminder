@@ -49,7 +49,11 @@ RUN chmod +x /app/run_if_workday.sh \
     && chown bot:bot /config
 
 USER bot
-VOLUME [/app/logs]
+# 注意：必须用空格形式 VOLUME /app/logs。
+# 写成 VOLUME [/app/logs] 时，Docker 29 的 buildkit 会把方括号当成路径的一部分，
+# 生成 Volumes={"[/app/logs]":{}}，容器创建时直接报
+# "invalid mount config for type volume: mount path must be absolute"。
+VOLUME /app/logs
 
 # 健康检查：Web 管理服务活着 + 配置可解析
 HEALTHCHECK --interval=180s --timeout=20s --start-period=30s --retries=3 \

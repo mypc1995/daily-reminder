@@ -119,7 +119,33 @@ body {
   border: 1px solid #f3d7a8;
   color: #8a5a08;
   font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
+
+.banner code {
+  background: rgba(138, 90, 8, .12);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.link-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #8a5a08;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+.link-btn:hover { color: #6b4606; }
 
 .tabs {
   display: flex;

@@ -33,12 +33,38 @@ fi
 echo "[构建] 版本 ${VERSION} ｜ 方式：${MODE}"
 
 # ---- 构建 ----
-docker build -f "$DF" -t "$IMAGE" .
+docker build --provenance=false -f "$DF" -t "$IMAGE" .
+
+# ---- 产物自检 ----
+# buildkit 可能把 VOLUME [/app/logs] 解析成字面量路径 "/app/logs"，
+# 生成一个创建不出容器的镜像。这里显式校验，不合格就当场失败，
+# 绝不把坏镜像打成 tar 交付出去。
+VOL=$(docker image inspect "$IMAGE" --format '{{json .Config.Volumes}}')
+EP=$(docker image inspect "$IMAGE" --format '{{json .Config.Entrypoint}}')
+if [ "$VOL" != '{"/app/logs":{}}' ]; then
+  echo "[错误] 镜像 Volumes 声明异常: $VOL" >&2
+  echo "       期望 {\"/app/logs\":{}}；检查 Dockerfile 是否写成了 VOLUME [/app/logs]" >&2
+  exit 1
+fi
+if [ "$EP" != '["/usr/local/bin/entrypoint.sh"]' ]; then
+  echo "[错误] 镜像 Entrypoint 异常: $EP" >&2
+  exit 1
+fi
+echo "[自检] Volumes / Entrypoint 正常"
 
 # ---- 打包 + 校验 ----
 echo "[打包] docker save -> ${TAR}"
 docker save "$IMAGE" -o "$TAR"
 sha256sum "$TAR" > "${TAR}.sha256"
+
+# 打包后再验一次：确认 save 出来的 tar 里配置没被改坏
+docker load -i "$TAR" >/dev/null
+LOADED=$(docker image inspect "$IMAGE" --format '{{json .Config.Volumes}}')
+if [ "$LOADED" != '{"/app/logs":{}}' ]; then
+  echo "[错误] docker save/load 往返后 Volumes 声明异常: $LOADED" >&2
+  exit 1
+fi
+echo "[自检] save/load 往返后配置正常"
 
 echo
 echo "[完成] ${TAR}  $(du -h "$TAR" | cut -f1)"

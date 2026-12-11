@@ -45,6 +45,29 @@ v1.0.0 的 17 个文件（14 个模块 + entrypoint + crontab + requirements）�
 
 ## 构建
 
+### ⚠️ 一个必须知道的坑：VOLUME 的写法
+
+Docker 29 的 buildkit **不支持** `VOLUME [/app/logs]` 的 JSON 数组写法，会把方括号当成路径的一部分：
+
+```json
+"Volumes": { "[/app/logs]": {} }     // 错
+"Volumes": { "/app/logs": {} }       // 对
+```
+
+错误的写法不会在构建时报错，而是等到 `docker compose up` 时才炸：
+
+```
+Error response from daemon: invalid mount config for type "volume":
+invalid mount path: '[/app/logs]' mount path must be absolute
+```
+
+而且这个坏镜像能被正常 `docker save` 成 tar —— 也就是说**离线包会被打成一个装不起来的镜像**，
+要等到目标机部署时才暴露。
+
+因此 `build.sh` 在打包前后各做一次配置自检（`Volumes` 与 `Entrypoint`），
+不合格当场退出，绝不产出坏包。`CMD []` 在同一版本下会被解析成 `Cmd: null`，
+语义等价于「无命令」，入口脚本会以无参模式启动调度，符合预期。
+
 ### 方式一：完整构建（推荐，用于长期维护）
 
 需要本机已有 `python:3.11-slim-bookworm` 镜像：

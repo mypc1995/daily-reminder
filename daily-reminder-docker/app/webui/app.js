@@ -101,6 +101,16 @@
     });
   });
 
+  $("#btn-goto-password").addEventListener("click", function () {
+    var tab = document.querySelector('.tab[data-tab="config"]');
+    if (tab) tab.click();
+    var field = $("#new-password");
+    if (field) {
+      field.focus();
+      field.scrollIntoView({ block: "center" });
+    }
+  });
+
   /* ---------------- 状态 ---------------- */
 
   function kvRow(name, value) {
