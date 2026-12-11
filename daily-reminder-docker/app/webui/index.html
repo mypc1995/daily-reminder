@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>daily-reminder 管理台</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div id="login" class="login-wrap">
+  <form id="login-form" class="login-card" autocomplete="off">
+    <div class="logo">🌤️</div>
+    <h1>daily-reminder</h1>
+    <p class="muted">天气播报机器人 · 管理台</p>
+    <input id="password" type="password" placeholder="请输入访问口令" autocomplete="current-password" required>
+    <button type="submit" class="btn primary block">登 录</button>
+    <div id="login-error" class="error-msg"></div>
+    <p class="hint">初始口令由服务端首次启动时生成，保存在服务器
+      <code>logs/initial-password.txt</code>，登录后请立即修改。</p>
+  </form>
+</div>
+
+<div id="app" class="app hidden">
+  <header class="topbar">
+    <div class="logo-inline">🌤️ <strong>daily-reminder</strong><span class="sub">管理台</span></div>
+    <div class="topbar-right">
+      <span id="conn" class="pill">连接中…</span>
+      <button id="logout" class="btn ghost small">退出</button>
+    </div>
+  </header>
+
+  <div id="warn-banner" class="banner hidden">
+    ⚠️ 当前仍在使用初始口令，请到「配置」页设置新的登录口令。
+  </div>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="dashboard">仪表盘</button>
+    <button class="tab" data-tab="config">配置</button>
+    <button class="tab" data-tab="schedule">定时任务</button>
+  </nav>
+
+  <main>
+    <!-- 仪表盘 -->
+    <section id="tab-dashboard" class="tab-panel active">
+      <div class="grid">
+        <div class="card">
+          <div class="card-label">调度状态</div>
+          <div class="card-value" id="s-scheduler">—</div>
+          <div class="card-sub" id="s-scheduler-sub">&nbsp;</div>
+        </div>
+        <div class="card">
+          <div class="card-label">下次推送</div>
+          <div class="card-value mono" id="s-next">—</div>
+          <div class="card-sub" id="s-next-sub">&nbsp;</div>
+        </div>
+        <div class="card">
+          <div class="card-label">今天</div>
+          <div class="card-value" id="s-today">—</div>
+          <div class="card-sub" id="s-today-sub">&nbsp;</div>
+        </div>
+        <div class="card">
+          <div class="card-label">推送目标</div>
+          <div class="card-value" id="s-cities">—</div>
+          <div class="card-sub" id="s-platforms">&nbsp;</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-label">最近一次推送</div>
+            <div class="card-value small" id="s-last-time">暂无记录</div>
+          </div>
+          <button id="btn-send" class="btn primary">立即推送一次</button>
+        </div>
+        <div class="card-sub" id="s-last-detail">&nbsp;</div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">运行信息</div>
+        <table class="kv">
+          <tbody id="s-kv"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 配置 -->
+    <section id="tab-config" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-label">城市</div>
+          <button id="btn-add-city" class="btn ghost small">+ 添加城市</button>
+        </div>
+        <p class="card-sub">城市编码为高德 adcode，例如上海 310000、北京 110000。</p>
+        <div id="city-list" class="city-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">推送平台</div>
+        <div class="checks">
+          <label class="check"><input type="checkbox" name="platform" value="dingtalk"><span>钉钉</span></label>
+          <label class="check"><input type="checkbox" name="platform" value="wechatwork"><span>企业微信</span></label>
+          <label class="check"><input type="checkbox" name="platform" value="feishu"><span>飞书</span></label>
+        </div>
+        <p class="card-sub">勾选的平台还需要填写对应的 Webhook 才会被启用。</p>
+      </div>
+
+      <div class="card">
+        <div class="card-label">密钥与 Webhook</div>
+        <p class="card-sub">已配置的密钥显示为掩码，原样保留即表示不修改。输入新值即可覆盖。</p>
+        <div class="form-grid">
+          <label class="field">
+            <span>高德 API Key</span>
+            <input type="password" data-key="amap_api_key" placeholder="未配置">
+          </label>
+          <label class="field">
+            <span>天行 API Key</span>
+            <input type="password" data-key="tianapi_key" placeholder="未配置">
+          </label>
+          <label class="field span2">
+            <span>钉钉 Webhook</span>
+            <input type="password" data-key="dingtalk_webhook" placeholder="未配置">
+          </label>
+          <label class="field">
+            <span>钉钉加签密钥</span>
+            <input type="password" data-key="dingtalk_secret" placeholder="未配置">
+          </label>
+          <label class="field">
+            <span>企业微信 Webhook</span>
+            <input type="password" data-key="wechatwork_webhook" placeholder="未配置">
+          </label>
+          <label class="field span2">
+            <span>飞书 Webhook</span>
+            <input type="password" data-key="feishu_webhook" placeholder="未配置">
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">运行参数</div>
+        <div class="form-grid">
+          <label class="field">
+            <span>重试次数</span>
+            <input type="number" min="1" max="10" data-key="retry_times">
+          </label>
+          <label class="field">
+            <span>重试间隔（秒）</span>
+            <input type="number" min="1" max="60" data-key="retry_delay">
+          </label>
+          <label class="field">
+            <span>超时（秒）</span>
+            <input type="number" min="1" max="60" data-key="timeout">
+          </label>
+          <label class="field">
+            <span>日志级别</span>
+            <select data-key="log_level">
+              <option>DEBUG</option><option>INFO</option>
+              <option>WARNING</option><option>ERROR</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">登录口令</div>
+        <p class="card-sub">留空表示不修改。修改后当前会话仍然有效，需要重新登录。</p>
+        <div class="form-grid">
+          <label class="field span2">
+            <span>新口令（至少 6 位）</span>
+            <input type="password" id="new-password" placeholder="不修改请留空">
+          </label>
+        </div>
+        <div class="actions">
+          <button id="btn-save-config" class="btn primary">保存配置</button>
+          <button id="btn-reload-config" class="btn ghost">放弃修改</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 定时任务 -->
+    <section id="tab-schedule" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-label">定时推送</div>
+            <div class="card-sub" id="sched-state">—</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="sched-enabled">
+            <span class="slider"></span>
+          </label>
+        </div>
+        <p class="card-sub">关闭后不再自动推送，Web 端「立即推送」仍可随时手动触发。</p>
+      </div>
+
+      <div class="card">
+        <div class="card-label">每日推送时刻</div>
+        <div class="form-grid">
+          <label class="field">
+            <span>推送时刻</span>
+            <input type="time" id="sched-time">
+          </label>
+        </div>
+        <p class="card-sub">调度线程按此时刻判定，修改后立即生效，不需要重启容器。</p>
+        <div class="actions">
+          <button id="btn-save-sched" class="btn primary">保存调度设置</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">判定规则</div>
+        <table class="kv">
+          <tbody>
+            <tr><th>工作日</th><td>周一至周五，且不在法定节假日内</td></tr>
+            <tr><th>调休补班</th><td>holiday.py 内置的补班日视为工作日</td></tr>
+            <tr><th>节假日表</th><td>仅覆盖 2026 / 2027 年度，跨年前需核对</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

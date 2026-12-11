@@ -1,0 +1,264 @@
+# -*- coding: utf-8 -*-
+"""
+节假日/调休管理模块
+支持多年度（默认当前年度），自动识别公历+农历节日
+"""
+import logging
+from typing import List, Tuple, Dict, Optional
+from datetime import datetime, date, timedelta
+from lunardate import LunarDate
+
+logger = logging.getLogger(__name__)
+
+# 节假日及调休数据，按年度分块
+#
+# 注：2027 年数据按公开预测草案整理（春节 9 天来自《全国年节及纪念日放假办法》
+# 修订草案）。国务院办公厅正式通知通常在当年 11 月底发布，届时如有出入请据此修订。
+_HOLIDAYS_BY_YEAR = {
+    2026: {
+        "元旦": [(2026, 1, 1), (2026, 1, 2), (2026, 1, 3)],
+        "春节": [
+            (2026, 2, 15), (2026, 2, 16), (2026, 2, 17),
+            (2026, 2, 18), (2026, 2, 19), (2026, 2, 20),
+            (2026, 2, 21), (2026, 2, 22), (2026, 2, 23),
+        ],
+        "清明节": [(2026, 4, 4), (2026, 4, 5), (2026, 4, 6)],
+        "劳动节": [(2026, 5, 1), (2026, 5, 2), (2026, 5, 3), (2026, 5, 4), (2026, 5, 5)],
+        "端午节": [(2026, 6, 19), (2026, 6, 20), (2026, 6, 21)],
+        "中秋节": [(2026, 9, 25), (2026, 9, 26), (2026, 9, 27)],
+        "国庆节": [
+            (2026, 10, 1), (2026, 10, 2), (2026, 10, 3),
+            (2026, 10, 4), (2026, 10, 5), (2026, 10, 6), (2026, 10, 7),
+        ],
+    },
+    2027: {
+        "元旦": [(2027, 1, 1), (2027, 1, 2), (2027, 1, 3)],
+        # 草案 9 天：除夕(2/5 周五) + 初一至初八
+        "春节": [
+            (2027, 2, 5), (2027, 2, 6), (2027, 2, 7),
+            (2027, 2, 8), (2027, 2, 9), (2027, 2, 10),
+            (2027, 2, 11), (2027, 2, 12), (2027, 2, 13),
+        ],
+        "清明节": [(2027, 4, 4), (2027, 4, 5), (2027, 4, 6)],
+        "劳动节": [(2027, 5, 1), (2027, 5, 2), (2027, 5, 3), (2027, 5, 4), (2027, 5, 5)],
+        "端午节": [(2027, 6, 9), (2027, 6, 10), (2027, 6, 11)],
+        "中秋节": [(2027, 9, 15), (2027, 9, 16), (2027, 9, 17)],
+        "国庆节": [
+            (2027, 10, 1), (2027, 10, 2), (2027, 10, 3),
+            (2027, 10, 4), (2027, 10, 5), (2027, 10, 6), (2027, 10, 7),
+        ],
+    },
+}
+
+_WORKDAYS_BY_YEAR = {
+    2026: {
+        (2026, 1, 4),
+        (2026, 2, 14),
+        (2026, 2, 28),
+        (2026, 5, 9),
+        (2026, 9, 20),
+        (2026, 10, 10),
+    },
+    # 2027 调休补班日（草案预测，待 2026 年 11 月底正式通知后核对）
+    2027: {
+        # 春节 9 天前后调休：拿 2/20 周六 补班，把假期连休到 2/15
+        (2027, 2, 20),
+        # 劳动节 5/1-5/5：拿 4/25 周日 补班
+        (2027, 4, 25),
+        # 国庆 10/1-10/7：拿 9/26 周日、10/9 周六 补班，连休 10/1-10/8
+        (2027, 9, 26),
+        (2027, 10, 9),
+    },
+}
+
+
+class HolidayManager:
+    """
+    节假日/调休管理
+    支持通过 year 参数切换年度，默认使用当前年份
+    """
+
+    def __init__(self, year: int = None):
+        self.year = year or datetime.now().year
+        self._init_holidays()
+
+    def _init_holidays(self):
+        self.holidays = _HOLIDAYS_BY_YEAR.get(self.year, {})
+        self.workdays = _WORKDAYS_BY_YEAR.get(self.year, set())
+
+    def set_year(self, year: int):
+        """切换年度（如进入下一年时调用）"""
+        self.year = year
+        self._init_holidays()
+
+    # ------------------------------------------------------------------ #
+    #  日期判断
+    # ------------------------------------------------------------------ #
+
+    def is_holiday(self, check_date: date) -> bool:
+        t = (check_date.year, check_date.month, check_date.day)
+        for dates in self.holidays.values():
+            if t in dates:
+                return True
+        return False
+
+    def is_workday(self, check_date: date) -> bool:
+        t = (check_date.year, check_date.month, check_date.day)
+        if t in self.workdays:
+            return True
+        return check_date.weekday() < 5  # 周一到周五
+
+    def is_send_day(self, check_date: date = None) -> bool:
+        if check_date is None:
+            check_date = date.today()
+        # 跨年自动切换
+        if check_date.year != self.year:
+            logger.warning(f"检测到年份变化 {self.year} -> {check_date.year}，自动切换节假日数据")
+            self.set_year(check_date.year)
+        return self.is_workday(check_date)
+
+    # ------------------------------------------------------------------ #
+    #  倒计时 / 下一个休息日
+    # ------------------------------------------------------------------ #
+
+    def get_next_rest_day(self, from_date: date = None) -> Tuple[date, str]:
+        if from_date is None:
+            from_date = date.today()
+        check_date = from_date + timedelta(days=1)
+        for _ in range(14):
+            if not self.is_workday(check_date):
+                wd = check_date.weekday()
+                if wd in (5, 6):
+                    day_type = "周六" if wd == 5 else "周日"
+                else:
+                    day_type = self._get_holiday_name(check_date) or "休息日"
+                return check_date, day_type
+            check_date += timedelta(days=1)
+        return from_date + timedelta(days=7), "周末"
+
+    def get_days_until(self, target_date: date, from_date: date = None) -> int:
+        if from_date is None:
+            from_date = date.today()
+        return (target_date - from_date).days
+
+    def _get_holiday_name(self, check_date: date) -> str:
+        t = (check_date.year, check_date.month, check_date.day)
+        for name, dates in self.holidays.items():
+            if t in dates:
+                return name
+        return ""
+
+    def get_next_holidays(self, from_date: date = None, count: int = 2) -> List[Dict]:
+        if from_date is None:
+            from_date = date.today()
+        all_holidays = []
+        for name, dates in self.holidays.items():
+            for d in dates:
+                hd = date(d[0], d[1], d[2])
+                if hd >= from_date:
+                    all_holidays.append(
+                        {
+                            "name": name,
+                            "date": hd,
+                            "days": self.get_days_until(hd, from_date),
+                        }
+                    )
+        all_holidays.sort(key=lambda x: x["date"])
+        result = []
+        seen = set()
+        for h in all_holidays:
+            if h["name"] not in seen:
+                result.append(h)
+                seen.add(h["name"])
+                if len(result) >= count:
+                    break
+        return result
+
+    def get_rest_countdown(self, from_date: date = None) -> str:
+        if from_date is None:
+            from_date = date.today()
+        if not self.is_workday(from_date):
+            return "0"
+        next_rest, rest_type = self.get_next_rest_day(from_date)
+        days = self.get_days_until(next_rest, from_date)
+        return f"{days}天({rest_type})"
+
+    def get_holiday_countdown(self, from_date: date = None) -> str:
+        if from_date is None:
+            from_date = date.today()
+        next_holidays = self.get_next_holidays(from_date, count=4)
+        if not next_holidays:
+            return "无"
+        parts = []
+        for h in next_holidays:
+            d = h["days"]
+            if d == 0:
+                parts.append(f"{h['name']} (今天)")
+            elif d == 1:
+                parts.append(f"{h['name']} (明天)")
+            else:
+                parts.append(f"{h['name']} ({d}天)")
+        return " | ".join(parts)
+
+    # ------------------------------------------------------------------ #
+    #  农历 / 日期信息
+    # ------------------------------------------------------------------ #
+
+    def get_lunar_date(self, check_date: date = None) -> str:
+        if check_date is None:
+            check_date = date.today()
+        try:
+            lunar = LunarDate.fromSolarDate(
+                check_date.year, check_date.month, check_date.day
+            )
+            month_names = [
+                "", "正", "二", "三", "四", "五", "六",
+                "七", "八", "九", "十", "冬", "腊",
+            ]
+            day_names = [
+                "", "初一", "初二", "初三", "初四", "初五",
+                "初六", "初七", "初八", "初九", "初十",
+                "十一", "十二", "十三", "十四", "十五",
+                "十六", "十七", "十八", "十九", "二十",
+                "廿一", "廿二", "廿三", "廿四", "廿五",
+                "廿六", "廿七", "廿八", "廿九", "三十",
+            ]
+            month_str = month_names[lunar.month]
+            day_str = day_names[lunar.day]
+            special = {
+                (1, 1): "春节",
+                (1, 15): "元宵节",
+                (5, 5): "端午节",
+                (8, 15): "中秋节",
+                (9, 9): "重阳节",
+            }
+            return special.get((lunar.month, lunar.day), f"农历{month_str}月{day_str}")
+        except Exception as e:
+            logger.warning(f"农历日期计算失败: {e}")
+            return ""
+
+    def get_solar_date(self, check_date: date = None) -> str:
+        if check_date is None:
+            check_date = date.today()
+        return f"{check_date.month}月{check_date.day}日"
+
+    def get_date_info(self, check_date: date = None) -> str:
+        if check_date is None:
+            check_date = date.today()
+        solar = self.get_solar_date(check_date)
+        lunar = self.get_lunar_date(check_date)
+        return f"{solar} ({lunar})" if lunar else solar
+
+    def get_holiday_info_markdown(self) -> str:
+        rest_countdown = self.get_rest_countdown()
+        holiday_countdown = self.get_holiday_countdown()
+        date_info = self.get_date_info()
+        return (
+            f"**📅 {date_info}**\n\n"
+            f"**倒计时信息**\n"
+            f"- 距离下一个休息日: {rest_countdown}\n"
+            f"- 近期节假日: {holiday_countdown}"
+        )
+
+
+holiday_manager = HolidayManager()

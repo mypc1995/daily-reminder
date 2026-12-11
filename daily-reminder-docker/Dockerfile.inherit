@@ -1,0 +1,27 @@
+# daily-reminder 离线继承构建
+#
+# 适用场景：目标机器没有 python:3.11-slim-bookworm 基础镜像，且无法联网拉取，
+# 但已经 docker load 过 daily-reminder:1.0.0。
+# 直接以旧镜像为底，只替换 /app 下的应用代码 —— Python 运行时、依赖、
+# supercronic、entrypoint、crontab、bot 用户全部继承，不需要联网，也不需要基础镜像。
+#
+#   docker build -f Dockerfile.inherit -t daily-reminder:1.1.0 .
+FROM daily-reminder:1.0.0
+
+USER root
+WORKDIR /app
+
+# 清掉旧的调度器与 crontab：调度已由 web.py 内置线程接管
+RUN rm -f /etc/daily-reminder.crontab /usr/local/bin/supercronic
+
+# 先清掉旧的模块文件，避免上一版删掉的模块残留在新镜像里
+RUN rm -f /app/*.py /app/run_if_workday.sh /app/requirements.txt
+
+COPY app/ /app/
+
+RUN chmod +x /app/run_if_workday.sh \
+    && mkdir -p /app/logs \
+    && chown -R bot:bot /app
+
+USER bot
+CMD []

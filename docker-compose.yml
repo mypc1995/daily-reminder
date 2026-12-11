@@ -1,0 +1,23 @@
+services:
+  daily-reminder:
+    image: ${IMAGE_TAG:-daily-reminder:1.1.0}
+    container_name: daily-reminder
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      CONFIG_PATH: /config/config.json
+      WEB_HOST: 0.0.0.0
+      WEB_PORT: "8090"
+    ports:
+      # Web 管理界面（需口令登录）
+      - "8090:8090"
+    volumes:
+      # 配置文件挂载：Web 端在线编辑需要可写，密钥不进镜像
+      - ./config.json:/config/config.json
+      # 日志与 pid 落盘，容器重建不丢
+      - ./logs:/app/logs
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

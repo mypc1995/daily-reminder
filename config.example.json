@@ -1,0 +1,24 @@
+{
+    "cities": [
+        {
+            "name": "上海",
+            "code": "310000"
+        }
+    ],
+    "send_time": "09:00",
+    "scheduler_enabled": true,
+    "amap_api_key": "替换为你的高德Web服务API密钥",
+    "dingtalk_webhook": "替换为你的钉钉机器人Webhook地址",
+    "dingtalk_secret": "替换为你的钉钉加签密钥SEC开头，没有可留空",
+    "tianapi_key": "替换为你的天行数据API密钥，没有则留空",
+    "wechatwork_webhook": "",
+    "feishu_webhook": "",
+    "enabled_platforms": [
+        "dingtalk"
+    ],
+    "log_level": "INFO",
+    "log_path": "logs/dingtalk_bot.log",
+    "retry_times": 3,
+    "retry_delay": 5,
+    "timeout": 10
+}
