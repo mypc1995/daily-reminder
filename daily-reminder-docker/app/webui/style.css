@@ -300,6 +300,8 @@ input:focus, select:focus {
 .btn.ghost:hover { border-color: var(--brand); color: var(--brand); }
 .btn.block { width: 100%; }
 .btn.small { padding: 5px 12px; font-size: 13px; }
+.btn.danger { background: var(--err); border-color: var(--err); color: #fff; }
+.btn.danger:hover { background: #bb3b3b; }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
 
 /* ---------------- 开关 ---------------- */
@@ -327,6 +329,110 @@ input:focus, select:focus {
 }
 .switch input:checked + .slider { background: var(--ok); }
 .switch input:checked + .slider::before { transform: translateX(20px); }
+
+/* ---------------- 节假日 ---------------- */
+.year-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.year-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.year-chip {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 999px;
+  padding: 5px 14px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.year-chip:hover { border-color: var(--brand); color: var(--brand); }
+.year-chip.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+.year-add { display: flex; gap: 8px; align-items: center; }
+.year-input { width: 90px; }
+
+.h-head {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr 56px 34px;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 2px 6px;
+  margin-top: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.h-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr 56px 34px;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.h-row input { padding: 7px 9px; }
+.h-days { font-size: 13px; color: var(--muted); text-align: center; }
+
+.h-del {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--muted);
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.h-del:hover { border-color: var(--err); color: var(--err); }
+
+.chip-add {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 10px;
+  max-width: 320px;
+}
+
+.chip-list { display: flex; flex-wrap: wrap; gap: 8px; min-height: 28px; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #eef2f9;
+  border: 1px solid #dbe3f0;
+  border-radius: 999px;
+  padding: 5px 8px 5px 12px;
+  font-size: 13px;
+}
+
+.chip button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.chip button:hover { color: var(--err); }
+
+@media (max-width: 640px) {
+  .h-head { display: none; }
+  .h-row { grid-template-columns: 1fr 1fr; }
+  .h-days { grid-column: 1 / 2; text-align: left; }
+  .h-del { grid-column: 2 / 3; justify-self: end; }
+}
 
 /* ---------------- 提示 ---------------- */
 .toast {

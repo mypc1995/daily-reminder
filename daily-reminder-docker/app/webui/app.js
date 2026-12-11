@@ -8,7 +8,9 @@
   var state = {
     config: null,
     statusTimer: null,
-    sending: false
+    sending: false,
+    holidays: null,
+    hYear: null
   };
 
   /* ---------------- 基础工具 ---------------- */
@@ -98,6 +100,7 @@
       $$(".tab-panel").forEach(function (p) { p.classList.remove("active"); });
       tab.classList.add("active");
       $("#tab-" + tab.dataset.tab).classList.add("active");
+      if (tab.dataset.tab === "holidays" && !state.holidays) loadHolidays();
     });
   });
 
@@ -305,6 +308,267 @@
       })
       .catch(function (err) { toast(err.message, "err"); })
       .then(function () { btn.disabled = false; });
+  });
+
+  /* ---------------- 节假日表 ---------------- */
+
+  function dayCount(start, end) {
+    if (!start) return 0;
+    var s = new Date(start + "T00:00:00");
+    var e = new Date((end || start) + "T00:00:00");
+    if (isNaN(s.getTime()) || isNaN(e.getTime())) return 0;
+    return Math.round((e - s) / 86400000) + 1;
+  }
+
+  function loadHolidays() {
+    return api("/api/holidays").then(function (d) {
+      state.holidays = d;
+      var current = String(new Date().getFullYear());
+      if (!state.hYear || d.years.indexOf(state.hYear) < 0) {
+        state.hYear = d.years.indexOf(current) >= 0 ? current : d.years[0];
+      }
+      renderHolidays();
+    }).catch(function (err) {
+      if (err.status === 401) showLogin();
+      else toast("节假日表加载失败：" + err.message, "err");
+    });
+  }
+
+  function renderHolidays() {
+    var d = state.holidays;
+    if (!d) return;
+    $("#h-source").textContent = d.source === "config"
+      ? "自定义（在 Web 中编辑，已覆盖内置表）"
+      : "内置表（默认数据）";
+
+    var years = d.years.slice();
+    var current = String(new Date().getFullYear());
+    if (years.indexOf(current) < 0) years.push(current);
+    years.sort();
+    if (years.indexOf(state.hYear) < 0) state.hYear = years[0];
+
+    var tabs = $("#h-years");
+    tabs.innerHTML = "";
+    years.forEach(function (year) {
+      var chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "year-chip" + (year === state.hYear ? " active" : "");
+      chip.textContent = year;
+      chip.addEventListener("click", function () {
+        collectCurrentYear();
+        state.hYear = year;
+        renderHolidays();
+      });
+      tabs.appendChild(chip);
+    });
+
+    renderHolidayRows();
+    renderWorkdays();
+  }
+
+  function renderHolidayRows() {
+    var box = $("#h-holidays");
+    box.innerHTML = "";
+    var list = (state.holidays.holidays[state.hYear] || {});
+
+    Object.keys(list).forEach(function (name) {
+      var spec = list[name];
+      var row = document.createElement("div");
+      row.className = "h-row";
+
+      var nameInput = document.createElement("input");
+      nameInput.className = "h-name";
+      nameInput.value = name;
+      nameInput.placeholder = "节日名称";
+
+      var startInput = document.createElement("input");
+      startInput.type = "date";
+      startInput.className = "h-start";
+      startInput.value = spec.start || "";
+
+      var endInput = document.createElement("input");
+      endInput.type = "date";
+      endInput.className = "h-end";
+      endInput.value = spec.end || spec.start || "";
+
+      var days = document.createElement("span");
+      days.className = "h-days";
+      days.textContent = dayCount(startInput.value, endInput.value) + " 天";
+
+      var del = document.createElement("button");
+      del.type = "button";
+      del.className = "h-del";
+      del.textContent = "×";
+      del.title = "删除";
+      del.addEventListener("click", function () { row.remove(); });
+
+      function refreshDays() {
+        days.textContent = dayCount(startInput.value, endInput.value) + " 天";
+      }
+      startInput.addEventListener("change", refreshDays);
+      endInput.addEventListener("change", refreshDays);
+
+      row.appendChild(nameInput);
+      row.appendChild(startInput);
+      row.appendChild(endInput);
+      row.appendChild(days);
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+
+    if (!box.children.length) {
+      var empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "该年份还没有法定节假日，点右上角「添加节日」。";
+      box.appendChild(empty);
+    }
+  }
+
+  function renderWorkdays() {
+    var box = $("#h-workdays");
+    box.innerHTML = "";
+    (state.holidays.workdays[state.hYear] || []).forEach(function (item) {
+      box.appendChild(buildChip(item));
+    });
+    if (!box.children.length) {
+      var empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "该年份没有补班日。";
+      box.appendChild(empty);
+    }
+  }
+
+  function buildChip(value) {
+    var chip = document.createElement("span");
+    chip.className = "chip";
+    chip.dataset.date = value;
+    var text = document.createElement("span");
+    text.textContent = value;
+    var del = document.createElement("button");
+    del.type = "button";
+    del.textContent = "×";
+    del.title = "移除";
+    del.addEventListener("click", function () { chip.remove(); });
+    chip.appendChild(text);
+    chip.appendChild(del);
+    return chip;
+  }
+
+  function collectCurrentYear() {
+    if (!state.holidays) return;
+    var holidays = {};
+    $$("#h-holidays .h-row").forEach(function (row) {
+      var name = row.querySelector(".h-name").value.trim();
+      var start = row.querySelector(".h-start").value;
+      var end = row.querySelector(".h-end").value || start;
+      if (!name || !start) return;
+      holidays[name] = { start: start, end: end };
+    });
+    var workdays = [];
+    $$("#h-workdays .chip").forEach(function (chip) {
+      workdays.push(chip.dataset.date);
+    });
+    state.holidays.holidays[state.hYear] = holidays;
+    state.holidays.workdays[state.hYear] = workdays;
+  }
+
+  function collectAll() {
+    collectCurrentYear();
+    var payload = {
+      holidays: JSON.parse(JSON.stringify(state.holidays.holidays || {})),
+      workdays: JSON.parse(JSON.stringify(state.holidays.workdays || {}))
+    };
+    Object.keys(payload.holidays).forEach(function (y) {
+      if (!Object.keys(payload.holidays[y]).length) delete payload.holidays[y];
+    });
+    Object.keys(payload.workdays).forEach(function (y) {
+      if (!payload.workdays[y].length) delete payload.workdays[y];
+    });
+    return payload;
+  }
+
+  $("#btn-add-holiday").addEventListener("click", function () {
+    if (!state.holidays) return;
+    if (!state.holidays.holidays[state.hYear]) state.holidays.holidays[state.hYear] = {};
+    state.holidays.holidays[state.hYear]["新节日"] = { start: "", end: "" };
+    renderHolidayRows();
+    var rows = $$("#h-holidays .h-row");
+    var last = rows[rows.length - 1];
+    if (last) last.querySelector(".h-name").focus();
+  });
+
+  $("#btn-add-workday").addEventListener("click", function () {
+    if (!state.holidays) return;
+    var value = $("#h-workday-input").value;
+    if (!value) { toast("先选一个日期", "err"); return; }
+    if (!state.holidays.workdays[state.hYear]) state.holidays.workdays[state.hYear] = [];
+    var list = state.holidays.workdays[state.hYear];
+    if (list.indexOf(value) >= 0) { toast("该日期已在补班日列表里", "err"); return; }
+    list.push(value);
+    list.sort();
+    $("#h-workday-input").value = "";
+    renderWorkdays();
+  });
+
+  $("#btn-add-year").addEventListener("click", function () {
+    var raw = $("#h-new-year").value.trim();
+    if (!/^\d{4}$/.test(raw)) { toast("请输入四位年份", "err"); return; }
+    if (!state.holidays) return;
+    if (!state.holidays.holidays[raw]) state.holidays.holidays[raw] = {};
+    if (!state.holidays.workdays[raw]) state.holidays.workdays[raw] = [];
+    $("#h-new-year").value = "";
+    collectCurrentYear();
+    state.hYear = raw;
+    renderHolidays();
+    toast("已添加 " + raw + " 年，填完记得保存");
+  });
+
+  $("#btn-save-holidays").addEventListener("click", function () {
+    var btn = this;
+    btn.disabled = true;
+    api("/api/holidays", { method: "PUT", body: collectAll() })
+      .then(function (d) {
+        state.holidays = d;
+        state.hYear = null;
+        renderHolidays();
+        toast("节假日表已保存并生效", "ok");
+        loadStatus();
+      })
+      .catch(function (err) { toast(err.message, "err"); })
+      .then(function () { btn.disabled = false; });
+  });
+
+  $("#btn-reload-holidays").addEventListener("click", function () {
+    loadHolidays();
+    toast("已放弃修改");
+  });
+
+  var resetArmed = false;
+  $("#btn-reset-holidays").addEventListener("click", function () {
+    var btn = this;
+    if (!resetArmed) {
+      resetArmed = true;
+      btn.textContent = "再点一次确认恢复";
+      btn.classList.add("danger");
+      setTimeout(function () {
+        resetArmed = false;
+        btn.textContent = "恢复内置表";
+        btn.classList.remove("danger");
+      }, 4000);
+      return;
+    }
+    resetArmed = false;
+    btn.textContent = "恢复内置表";
+    btn.classList.remove("danger");
+    api("/api/holidays", { method: "PUT", body: { reset: true } })
+      .then(function (d) {
+        state.holidays = d;
+        state.hYear = null;
+        renderHolidays();
+        toast("已恢复内置节假日表", "ok");
+        loadStatus();
+      })
+      .catch(function (err) { toast(err.message, "err"); });
   });
 
   /* ---------------- 启动 ---------------- */

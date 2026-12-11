@@ -38,6 +38,7 @@
   <nav class="tabs">
     <button class="tab active" data-tab="dashboard">仪表盘</button>
     <button class="tab" data-tab="config">配置</button>
+    <button class="tab" data-tab="holidays">节假日</button>
     <button class="tab" data-tab="schedule">定时任务</button>
   </nav>
 
@@ -178,6 +179,63 @@
         <div class="actions">
           <button id="btn-save-config" class="btn primary">保存配置</button>
           <button id="btn-reload-config" class="btn ghost">放弃修改</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 节假日 -->
+    <section id="tab-holidays" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-label">数据来源</div>
+            <div class="card-value small" id="h-source">—</div>
+          </div>
+          <button id="btn-reset-holidays" class="btn ghost small">恢复内置表</button>
+        </div>
+        <p class="card-sub">
+          <b>法定节假日不推送，调休补班日照常推送。</b>
+          修改保存后立即生效，调度判定与消息里的倒计时都会同步更新，无需重启容器。
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-label">年份</div>
+        <div class="year-bar">
+          <div class="year-tabs" id="h-years"></div>
+          <div class="year-add">
+            <input type="number" id="h-new-year" class="year-input" placeholder="年" min="2000" max="2100">
+            <button id="btn-add-year" class="btn ghost small">添加年份</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-label">法定节假日</div>
+          <button id="btn-add-holiday" class="btn ghost small">+ 添加节日</button>
+        </div>
+        <p class="card-sub">这些日期不推送消息。填开始与结束日期，系统会逐日展开。</p>
+        <div class="h-head">
+          <span>节日名称</span><span>开始</span><span>结束</span><span>天数</span><span></span>
+        </div>
+        <div class="h-list" id="h-holidays"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">调休补班日</div>
+        <p class="card-sub">这些日期即使落在周六周日也要推送。国办安排里的「某日上班」填在这里。</p>
+        <div class="chip-add">
+          <input type="date" id="h-workday-input">
+          <button id="btn-add-workday" class="btn ghost small">+ 添加日期</button>
+        </div>
+        <div class="chip-list" id="h-workdays"></div>
+      </div>
+
+      <div class="card">
+        <div class="actions">
+          <button id="btn-save-holidays" class="btn primary">保存节假日表</button>
+          <button id="btn-reload-holidays" class="btn ghost">放弃修改</button>
         </div>
       </div>
     </section>

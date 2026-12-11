@@ -115,5 +115,48 @@ class SchedulerSkipTest(unittest.TestCase):
                         "普通工作日应触发推送")
 
 
+class ConfigOverrideTest(unittest.TestCase):
+    """Web 端保存的节假日表（config.json 覆盖内置表）的解析路径。"""
+
+    def test_range_form_expands_to_days(self):
+        from holiday import _parse_holidays
+        parsed = _parse_holidays({"2028": {"元旦": {"start": "2028-01-01", "end": "2028-01-03"}}})
+        self.assertIn(2028, parsed)
+        self.assertEqual(parsed[2028]["元旦"], [(2028, 1, 1), (2028, 1, 2), (2028, 1, 3)])
+
+    def test_date_list_form_accepted(self):
+        from holiday import _parse_holidays
+        parsed = _parse_holidays({"2028": {"元旦": ["2028-01-01", "2028-01-02"]}})
+        self.assertEqual(len(parsed[2028]["元旦"]), 2)
+
+    def test_reversed_range_is_normalised(self):
+        from holiday import _parse_holidays
+        parsed = _parse_holidays({"2028": {"元旦": {"start": "2028-01-03", "end": "2028-01-01"}}})
+        self.assertEqual(parsed[2028]["元旦"], [(2028, 1, 1), (2028, 1, 2), (2028, 1, 3)])
+
+    def test_workday_list_parsed(self):
+        from holiday import _parse_workdays
+        parsed = _parse_workdays({"2028": ["2028-02-06", "2028-02-20"]})
+        self.assertEqual(parsed[2028], {(2028, 2, 6), (2028, 2, 20)})
+
+    def test_bad_year_key_ignored(self):
+        from holiday import _parse_holidays, _parse_workdays
+        self.assertEqual(_parse_holidays({"abcd": {"元旦": ["2028-01-01"]}}), {})
+        self.assertEqual(_parse_workdays({"abcd": ["2028-01-01"]}), {})
+
+    def test_view_shape(self):
+        """Web 视图结构：每个节日给起止日期，补班日给日期串"""
+        from holiday import holidays_view
+        view = holidays_view()
+        self.assertIn("years", view)
+        self.assertIn("holidays", view)
+        self.assertIn("workdays", view)
+        self.assertIn(view["source"], ("config", "builtin"))
+        for year, festivals in view["holidays"].items():
+            for name, spec in festivals.items():
+                self.assertRegex(spec["start"], r"^\d{4}-\d{2}-\d{2}$", f"{year} {name}")
+                self.assertRegex(spec["end"], r"^\d{4}-\d{2}-\d{2}$", f"{year} {name}")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

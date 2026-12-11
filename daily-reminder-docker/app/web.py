@@ -28,14 +28,14 @@ import signal
 import sys
 import threading
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse, parse_qs
 
 from config_manager import config, masked_dict, mask_value
 from logger import LoggerManager
-from holiday import holiday_manager
+from holiday import holiday_manager, holidays_view
 from main import WeatherBot
 from time_control import TimeController
 from pidlock import SendPidLock, PidLockBusy
@@ -191,11 +191,12 @@ class BotService:
         self.bot = WeatherBot()
 
     def reload(self) -> None:
-        """重新读配置并重建机器人实例（改 webhook / 城市后立即生效）。"""
+        """重新读配置并重建机器人实例（改 webhook / 城市 / 节假日表后立即生效）。"""
         with self._state_lock:
             config.reload()
+            holiday_manager.reload()
             self._build()
-        logger.info("配置已重新加载，机器人实例已重建")
+        logger.info("配置已重新加载，机器人实例与节假日表已重建")
 
     def send(self, source: str = "手动") -> bool:
         with self._send_lock:
@@ -452,6 +453,10 @@ class WebHandler(BaseHTTPRequestHandler):
 
         if path == "/api/status" and method == "GET":
             return self._json({"ok": True, "data": self.server.service.status()})
+        if path == "/api/holidays" and method == "GET":
+            return self._api_get_holidays()
+        if path == "/api/holidays" and method == "PUT":
+            return self._api_put_holidays()
         if path == "/api/config" and method == "GET":
             return self._api_get_config()
         if path == "/api/config" and method == "PUT":
@@ -507,6 +512,128 @@ class WebHandler(BaseHTTPRequestHandler):
         data = masked_dict(config.all())
         data["config_writable"] = config.writable()
         return self._json({"ok": True, "data": data})
+
+    # ------------------------------------------------------------------ #
+    #  节假日表（法定假日 / 调休补班）
+    # ------------------------------------------------------------------ #
+
+    def _api_get_holidays(self):
+        data = holidays_view()
+        data["config_writable"] = config.writable()
+        return self._json({"ok": True, "data": data})
+
+    def _api_put_holidays(self):
+        try:
+            data = self._read_json()
+        except ValueError as e:
+            return self._error(str(e))
+
+        if not config.writable():
+            return self._error("配置文件不可写，无法保存节假日表", 409)
+
+        # 恢复内置表：清掉 config 里的覆盖项
+        if data.get("reset"):
+            config._config.pop("holidays", None)
+            config._config.pop("workdays", None)
+            try:
+                config.save_config()
+            except Exception as e:
+                return self._error(f"保存失败: {e}", 500)
+            try:
+                self.server.service.reload()
+            except Exception as e:
+                return self._error(f"已保存但重载失败: {e}", 500)
+            logger.info("节假日表已恢复为内置数据")
+            return self._json({"ok": True, "data": holidays_view()})
+
+        error = self._validate_holidays(data)
+        if error:
+            return self._error(error)
+
+        config.set("holidays", data.get("holidays"))
+        config.set("workdays", data.get("workdays"))
+        try:
+            config.save_config()
+        except Exception as e:
+            return self._error(f"保存失败: {e}", 500)
+        try:
+            self.server.service.reload()
+        except Exception as e:
+            return self._error(f"已保存但重载失败: {e}", 500)
+        logger.info("节假日表已更新")
+        return self._json({"ok": True, "data": holidays_view()})
+
+    @staticmethod
+    def _validate_holidays(data: Dict[str, Any]) -> str:
+        """校验节假日表，返回错误信息；空串表示通过。"""
+        holidays = data.get("holidays")
+        workdays = data.get("workdays")
+        if not isinstance(holidays, dict) or not isinstance(workdays, dict):
+            return "holidays / workdays 必须是对象"
+
+        def parse_year(key):
+            text = str(key)
+            if not re.fullmatch(r"\d{4}", text):
+                raise ValueError(f"年度「{text}」格式不对，应为四位数字")
+            return int(text)
+
+        def parse_day(text, label):
+            parts = str(text).split("-")
+            if len(parts) != 3:
+                raise ValueError(f"{label} 的日期格式应为 YYYY-MM-DD：{text}")
+            try:
+                return date(int(parts[0]), int(parts[1]), int(parts[2]))
+            except ValueError:
+                raise ValueError(f"{label} 的日期不存在：{text}")
+
+        holiday_dates = {}
+        for year_key, festivals in holidays.items():
+            try:
+                year = parse_year(year_key)
+            except ValueError as e:
+                return str(e)
+            if not isinstance(festivals, dict):
+                return f"{year} 年的法定节假日必须是对象"
+            for name, spec in festivals.items():
+                label = f"{year} 年节日「{name}」"
+                if not str(name).strip():
+                    return "节日名称不能为空"
+                if not isinstance(spec, dict):
+                    return f"{label} 格式不对"
+                try:
+                    start = parse_day(spec.get("start", ""), label)
+                    end = parse_day(spec.get("end") or spec.get("start", ""), label)
+                except ValueError as e:
+                    return str(e)
+                if start.year != year or end.year != year:
+                    return f"{label} 的日期必须落在 {year} 年内"
+                if end < start:
+                    return f"{label} 的结束日期不能早于开始日期"
+                current = start
+                while current <= end:
+                    holiday_dates.setdefault(
+                        (current.year, current.month, current.day), str(name)
+                    )
+                    current += timedelta(days=1)
+
+        for year_key, dates in workdays.items():
+            try:
+                year = parse_year(year_key)
+            except ValueError as e:
+                return str(e)
+            if not isinstance(dates, list):
+                return f"{year} 年的补班日必须是数组"
+            for item in dates:
+                try:
+                    day = parse_day(item, f"{year} 年补班日")
+                except ValueError as e:
+                    return str(e)
+                if day.year != year:
+                    return f"补班日 {item} 不在 {year} 年内"
+                clash = holiday_dates.get((day.year, day.month, day.day))
+                if clash:
+                    return f"补班日 {item} 与法定假日「{clash}」冲突，请去掉其中一个"
+        return ""
 
     def _api_put_config(self):
         try:
