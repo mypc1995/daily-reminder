@@ -244,11 +244,16 @@ class WeatherData:
             head += f" · {temp}℃"
         if self.humidity:
             head += f" · 湿度 {self.humidity}%"
+        # 发布时刻放首行，避免尾行在钉钉里与列表粘连
+        if len(self.update_time) >= 16:
+            head += f" · {self.update_time[11:16]} 发布"
         lines.append(head)
 
+        # 明细一律用列表项：钉钉 markdown 会把连续普通行合并成一段，
+        # 列表项才能稳定分行（旧版播报同样采用这个写法）
         if today:
             temps = _fmt_range(_to_int(today.get("nighttemp")), _to_int(today.get("daytemp")))
-            line = f"今日 {self._day_desc(today)} · {temps}"
+            line = f"- 今日 {self._day_desc(today)} · {temps}"
             if today.get("daywind"):
                 line += f" · {today['daywind']}风 {today.get('daypower', '')}级"
             lines.append(line)
@@ -258,14 +263,10 @@ class WeatherData:
             week = WEEK_CN.get(str(tomorrow.get("week")), "")
             temps = _fmt_range(_to_int(tomorrow.get("nighttemp")), _to_int(tomorrow.get("daytemp")))
             when = " ".join(p for p in ("明日", week) if p)
-            lines.append(f"{when} · {self._day_desc(tomorrow)} · {temps}")
+            lines.append(f"- {when} · {self._day_desc(tomorrow)} · {temps}")
 
         for hint in build_hints(self):
-            lines.append(f"💡 {hint}")
-
-        report = self.update_time
-        if len(report) >= 16:
-            lines.append(f"数据发布 {report[11:16]}")
+            lines.append(f"- 💡 {hint}")
 
         return "\n".join(lines)
 

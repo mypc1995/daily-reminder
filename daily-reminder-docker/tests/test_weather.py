@@ -113,19 +113,23 @@ class MarkdownTest(unittest.TestCase):
         md = WeatherData("上海", LIVE, CASTS).to_markdown()
         lines = md.split("\n")
 
-        self.assertEqual(lines[0], "**上海** · 雾 · 6℃ · 湿度 85%")
-        self.assertIn("今日 阴 · 5~9℃ · 北风 1-3级", lines)
-        self.assertIn("明日 周二 · 小雨 · 4~8℃", lines)
-        self.assertIn("💡 明天有雨，出门带伞", lines)
-        self.assertIn("数据发布 12:31", lines)
+        self.assertEqual(lines[0], "**上海** · 雾 · 6℃ · 湿度 85% · 12:31 发布")
+        self.assertIn("- 今日 阴 · 5~9℃ · 北风 1-3级", lines)
+        self.assertIn("- 明日 周二 · 小雨 · 4~8℃", lines)
+        self.assertIn("- 💡 明天有雨，出门带伞", lines)
+
+    def test_detail_lines_are_list_items(self):
+        """钉钉 markdown 会把连续普通行合并成一段，明细必须是列表项才能分行"""
+        md = WeatherData("上海", LIVE, CASTS).to_markdown()
+        for line in md.split("\n")[1:]:
+            self.assertTrue(line.startswith("- "), f"未使用列表项: {line}")
 
     def test_live_only_degrades(self):
         """预报失败时只播实况，不出现今日/明日行，也不报错"""
         md = WeatherData("上海", LIVE, []).to_markdown()
         self.assertIn("**上海** · 雾 · 6℃", md)
-        self.assertNotIn("今日 ", md)
+        self.assertNotIn("今日", md)
         self.assertNotIn("明日", md)
-        self.assertNotIn("数据发布", "\n".join(l for l in md.split("\n") if "今日" in l))
 
     def test_forecast_only_degrades(self):
         """实况失败时用今日预报顶替天气现象，不显示"未知" """
@@ -133,6 +137,7 @@ class MarkdownTest(unittest.TestCase):
         self.assertIn("**上海** · 阴", md)
         self.assertNotIn("未知", md.split("\n")[0])
         self.assertNotIn("湿度", md.split("\n")[0])
+        self.assertNotIn("发布", md, "无实况时不应出现数据发布时间")
 
     def test_day_night_differ(self):
         md = WeatherData("上海", LIVE, [cast(day="多云", night="小雨")]).to_markdown()
