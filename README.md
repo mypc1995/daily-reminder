@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/%E7%AC%AC%E4%B8%89%E6%96%B9%E4%BE%9D%E8%B5%96-2%20%E4%B8%AA-success" alt="两个第三方依赖">
   <img src="https://img.shields.io/badge/%E7%A6%BB%E7%BA%BF%E5%AE%89%E8%A3%85-%E9%9B%B6%E5%A4%96%E7%BD%91-success" alt="离线安装，零外网拉包">
   <img src="https://img.shields.io/badge/tests-15%20passed-brightgreen" alt="15 项测试">
-  <img src="https://img.shields.io/badge/License-%E6%9C%AA%E5%A3%B0%E6%98%8E-lightgrey" alt="License 未声明">
+  <img src="https://img.shields.io/badge/License-MIT-yellow" alt="License MIT">
 </p>
 
 ---
@@ -134,6 +134,7 @@ daily-reminder/
 ├── docker-compose.yml          编排定义
 ├── deploy.sh                   一键部署 / 运维脚本
 ├── config.example.json         配置模板（真实密钥不入库）
+├── LICENSE                     MIT
 ├── SHA256SUMS                  部署件校验值（sha256sum -c 可验）
 └── daily-reminder-docker/      源码工程 = 构建上下文
     ├── Dockerfile              完整构建
@@ -179,4 +180,6 @@ docker exec daily-reminder python3 /app/tests/test_holiday.py
 
 ## 许可
 
-本仓库尚未声明开源许可证；在明确授权前，默认保留所有权利。第三方组件各自遵循原许可证，全文见 [wheels/LICENSES](daily-reminder-docker/wheels/LICENSES/README.md)。
+本项目采用 [MIT 许可证](LICENSE)，可自由使用、修改、再分发，保留版权声明即可。
+
+第三方组件的许可证独立于本项目：`requests` / `urllib3` / `certifi` / `charset_normalizer` / `idna` 均为宽松许可，而 **`lunardate` 是 GPL-3.0-or-later**。分发含该依赖的镜像或 wheel 时须一并提供其许可证全文，见 [wheels/LICENSES](daily-reminder-docker/wheels/LICENSES/README.md)。
