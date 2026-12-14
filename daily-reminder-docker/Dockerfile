@@ -11,7 +11,7 @@ FROM python:3.11-slim-bookworm
 
 LABEL org.opencontainers.image.title="daily-reminder" \
       org.opencontainers.image.description="多平台天气定时推送机器人（天气+节假日倒计时+每日一句）" \
-      org.opencontainers.image.source="internal"
+      org.opencontainers.image.source="https://github.com/mypc1995/daily-reminder"
 
 # 时区固定 Asia/Shanghai：容器默认 UTC 会让 09:00 推送错 8 小时
 ENV TZ=Asia/Shanghai \

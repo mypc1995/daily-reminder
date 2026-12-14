@@ -1,197 +1,182 @@
-# daily-reminder 离线部署包
+<h1 align="center">daily-reminder</h1>
 
-多平台天气定时推送机器人。每个工作日 09:00，把「天气 + 节假日倒计时 + 每日一句」推送到钉钉群。
+<p align="center">
+  一个跑在内网、只依赖两个第三方包的天气定时推送机器人<br>
+  自带 Web 管理台 · 镜像完全离线 · 法定节假日自动静默
+</p>
 
-**v1.1.0 起内置 Web 管理界面**：浏览器里看状态、手动推送、改配置、启停定时任务，无需改文件重启容器。
-
-本包**完全离线**：镜像 tar 内已包含 Python 运行时、全部依赖和 Web 管理服务，目标机器无需任何外网访问。
-
----
-
-## 包内容
-
-| 文件 | 说明 |
-|------|------|
-| `daily-reminder-1.0.0.tar` | 镜像包（约 165MB），`docker load` 导入 |
-| `docker-compose.yml` | 编排定义 |
-| `deploy.sh` | 一键部署 / 运维脚本 |
-| `config.example.json` | 配置模板，**需复制为 `config.json` 并填入真实密钥** |
-| `SHA256SUMS` | 校验文件，用于确认传输完整 |
-| `daily-reminder-docker/` | **源码工程**（应用代码 + Dockerfile + 离线构建上下文） |
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white" alt="Python 3.11">
+  <img src="https://img.shields.io/badge/Docker-linux%2Famd64-2496ED?logo=docker&logoColor=white" alt="Docker linux/amd64">
+  <img src="https://img.shields.io/badge/%E7%AC%AC%E4%B8%89%E6%96%B9%E4%BE%9D%E8%B5%96-2%20%E4%B8%AA-success" alt="两个第三方依赖">
+  <img src="https://img.shields.io/badge/%E5%A4%96%E7%BD%91%E4%BE%9D%E8%B5%96-%E9%9B%B6-brightgreen" alt="零外网依赖">
+  <img src="https://img.shields.io/badge/tests-15%20passed-brightgreen" alt="15 项测试">
+  <img src="https://img.shields.io/badge/License-%E6%9C%AA%E5%A3%B0%E6%98%8E-lightgrey" alt="License 未声明">
+</p>
 
 ---
 
-## Web 管理界面
+每个工作日早上 09:00，把当天**天气**、**节假日倒计时**、**每日一句**推送到钉钉群；法定节假日不打扰，调休补班日照常推送。管理台在浏览器里，改城市、改时刻、改密钥、启停定时任务都不用再碰配置文件。
 
-| 项目 | 值 |
-|------|-----|
-| 地址 | `http://<目标机IP>:8090` |
-| 初始口令 | `logs/initial-password.txt`（首次启动自动生成） |
-| 认证 | 全站口令登录，PBKDF2 哈希存储，明文不落盘 |
+## 为什么不用现成的定时脚本
 
-功能：
+| 常见做法 | 问题 | 这里的做法 |
+|---------|------|-----------|
+| 宿主机 crontab 调 `python main.py` | 改推送时刻要改 crontab，容器里很难生效 | 调度线程与 Web 服务同进程，改完立刻生效 |
+| 法定节假日靠工作日判断 | 国庆、春节照样推送，调休补班日反而静默 | 内置国务院办公厅放假安排表，两档判定；也可在页面里改 |
+| 密钥写进镜像或 compose | 换 Key 要重建镜像，镜像一分发密钥就跟着走 | 密钥只进挂载的 `config.json`，镜像里没有 |
+| 依赖 FastAPI / Flask 做管理页 | 离线环境要打的 wheel 越滚越多 | Web 服务用标准库 `http.server`，前端原生 HTML/CSS/JS |
+| 目标机联网 `pip install` | 内网机器根本装不上 | 镜像内置全部依赖，构建期 `--no-index` |
 
-- **仪表盘** —— 运行状态、调度开关、下次推送时刻、今日是否工作日、最近一次推送结果
-- **立即推送** —— 手动触发一次，不等 09:00
-- **配置在线编辑** —— 城市、推送时刻、平台开关、密钥与 Webhook、重试参数；密钥回显为掩码，原样保留即不修改
-- **节假日表编辑** —— 法定节假日与调休补班日可直接在页面上增删改，保存后立即生效
-- **定时任务启停** —— 启停立即生效，改推送时刻不需要重启容器
+## 特性
 
-改完配置点击保存即写入 `config.json` 并重载机器人实例，无需重启容器。
+| | 说明 |
+|---|---|
+| **多平台推送** | 钉钉、企业微信、飞书，可同时开启；钉钉支持加签 |
+| **工作日判定** | 调休补班日照常推送，法定节假日（含落在工作日的）不推送 |
+| **节假日倒计时** | 12 月底自动跨年，不会出现「近期节假日：无」 |
+| **Web 管理台** | 仪表盘、配置在线编辑、节假日表增删改、定时任务启停，全部即时生效 |
+| **密钥掩码回显** | 页面只显示掩码，原样保留即不修改，明文不落浏览器缓存 |
+| **口令鉴权** | PBKDF2 哈希存储，明文不落盘；首次启动生成随机口令 |
+| **推送互斥** | 定时、手动、命令行三路共用一把 PID 锁，并发时后到者跳过，不会重复刷屏 |
+| **非 root 运行** | 容器内 uid 10001，`config.json` 按 `600` 归属该用户 |
+| **完全离线** | 镜像 tar 自带 Python 运行时与全部依赖，目标机零外网 |
 
-### 节假日表（法定假日 / 调休补班）
+## 快速开始
 
-页面上维护两张表，规则是**法定节假日不推送、调休补班日照常推送**：
+### 1. 构建镜像
 
-| 表 | 作用 | 例子 |
-|----|------|------|
-| 法定节假日 | 填开始与结束日期，系统逐日展开；这些日期不推送 | 国庆节 2026-10-01 ~ 2026-10-07 |
-| 调休补班日 | 单独日期；即使落在周六周日也要推送 | 2026-10-10 |
-
-数据来源有两种，页面顶部会标明：
-
-- **内置表** —— `holiday.py` 里预置的 2026 / 2027 安排（来自国务院办公厅通知）
-- **自定义** —— 在页面上改过之后，以 `config.json` 里的 `holidays` / `workdays` 为准
-
-想退回内置表，点「恢复内置表」即可。校验会拦住非法日期、跨年日期，
-以及"补班日与法定假日撞车"这种自相矛盾的配置。
+仓库内已带离线 wheel 与 Dockerfile，两种构建方式二选一：
 
 ```bash
-./deploy.sh web      # 打印访问地址与当前口令
+cd daily-reminder-docker
+
+# 方式 A：完整构建（需要本机已有 python:3.11-slim-bookworm）
+docker build -t daily-reminder:1.1.0 .
+
+# 方式 B：打包成可离线分发的 tar（推荐，会顺带产出校验值）
+VERSION=1.1.0 ./build.sh
 ```
 
-> Web 端要保存配置，`config.json` 必须对容器内 uid 10001 **可写**。
-> `docker-compose.yml` 中该挂载不能带 `:ro`。
+`build.sh` 会自动选择构建路径：本机有基础镜像走完整构建，否则以已有的旧版镜像做离线继承构建。详见 [BUILD.md](daily-reminder-docker/BUILD.md)。
 
----
-
-## 部署步骤
-
-### 1. 拷贝整个目录到目标机器
-
-```bash
-scp -r daily-reminder-offline/ root@目标机器:/opt/
-```
-
-### 2. 校验文件完整性（可选但建议）
-
-```bash
-cd /opt/daily-reminder-offline
-sha256sum -c SHA256SUMS
-```
-
-### 3. 准备配置
+### 2. 准备配置
 
 ```bash
 cp config.example.json config.json
-vi config.json      # 填入高德 API Key、钉钉 Webhook 与加签密钥
+$EDITOR config.json      # 填入高德 Key、钉钉 Webhook 与加签密钥
+chown 10001:10001 config.json && chmod 600 config.json
 ```
 
-至少需要填这三项，否则启动即报错退出：
+三项必填，缺失时入口脚本会明确报错退出而不是静默重启：
 
-- `amap_api_key` —— 高德开放平台 Web 服务 Key
-- `dingtalk_webhook` —— 钉钉自定义机器人 Webhook
-- `dingtalk_secret` —— 钉钉加签密钥（`SEC` 开头；未开启加签可留空）
+| 键 | 说明 |
+|----|------|
+| `amap_api_key` | 高德开放平台「Web 服务」Key，用于天气 |
+| `dingtalk_webhook` | 钉钉自定义机器人 Webhook |
+| `dingtalk_secret` | 钉钉加签密钥（`SEC` 开头；未开加签可留空） |
 
-### 4. 一键部署
+### 3. 启动
 
 ```bash
-chmod +x deploy.sh
-./deploy.sh
+docker load -i daily-reminder-1.1.0.tar   # 用现成 tar 时
+docker compose up -d
 ```
 
-脚本会依次：检查 Docker → 从本地 tar 导入镜像 → 校验配置 → 启动容器。
-
-**首次部署不需要联网。**
-
----
-
-## 运维命令
+浏览器打开 `http://<目标机>:8090`，初始口令在 `logs/initial-password.txt`。
 
 ```bash
-./deploy.sh send      # 立即手动推送一次，不等 09:00
-./deploy.sh status    # 查看容器状态与机器人状态
-./deploy.sh web       # Web 管理界面地址与口令
-./deploy.sh logs      # 跟踪容器日志
-./deploy.sh stop      # 停止并移除容器
+./deploy.sh web       # 打印访问地址与当前口令
+./deploy.sh send      # 立即推送一次，不等 09:00
+./deploy.sh status    # 容器状态与机器人状态
+./deploy.sh logs      # 跟踪业务日志
 ```
 
-改配置后重启生效：
+## Web 管理台
 
-```bash
-docker compose restart daily-reminder
-```
+| 页签 | 能做什么 |
+|------|---------|
+| 仪表盘 | 运行状态、调度开关、下次推送时刻、今日是否工作日、最近一次推送结果 |
+| 配置 | 城市、推送时刻、平台开关、密钥与 Webhook、重试参数；密钥掩码回显 |
+| 节假日 | 法定节假日与调休补班日两张表，可直接增删改，保存即生效 |
+| 定时任务 | 启停立即生效；改推送时刻不需要重启容器 |
 
-> 业务日志不写容器 stdout，看这里：`tail -f logs/dingtalk_bot.log`、`tail -f logs/cron.log`。
+`config.json` 对容器内 uid 10001 **必须可写**（管理台要写回），compose 里该挂载不能带 `:ro`。
 
----
+## 推送日判定
 
-## 关键设计
-
-**时区**：镜像内置 `TZ=Asia/Shanghai`。容器默认 UTC 会让推送时刻错 8 小时，这是定时类容器最常见的坑。
-
-**密钥不进镜像**：`config.json` 以挂载方式注入 `/config/config.json`，改密钥不用重建镜像，也不会随镜像分发。
-
-**调度**：由 `web.py` 内的调度线程接管（v1.1.0 起），与 Web 管理服务同进程。启停与改推送时刻立即生效，不再依赖外部 cron。
-
-**推送日判定**（`holiday.py`，规则有回归测试覆盖）：
+规则一句话：**法定节假日不推送，调休补班日照常推送**。
 
 | 日子 | 是否推送 |
 |------|---------|
-| 调休补班日（国办安排里"某日上班"，常落在周六周日） | **推送** |
+| 调休补班日（国办安排里「某日上班」，常落在周六周日） | **推送** |
 | 法定节假日（含落在周一至周五的） | **不推送** |
 | 普通周一至周五 | 推送 |
 | 普通周六周日 | 不推送 |
 
-**非 root**：容器内以 uid 10001 运行。
+内置表预置了 2026 / 2027 两年安排，数据来自国务院办公厅通知（2026：国办发明电〔2025〕7号；2027：国办发明电〔2026〕10号）。
 
-**推送互斥**：定时调度、手动推送、`deploy.sh send` 共用同一把 PID 锁（`app/pidlock.py`），并发时后到者跳过，不会重复刷屏。
+节假日数据有**两层来源**：`config.json` 里存在 `holidays` / `workdays` 键时以其为准，否则用代码内置表。点页面上的「恢复内置表」只删除这两个键，不动其他配置。
 
-**零第三方依赖**：Web 服务用 Python 标准库 `http.server` 实现，前端是原生 HTML/CSS/JS。整个镜像只依赖 `requests` 与 `lunardate` 两个第三方包，镜像 tar 体积因此保持在可控范围。
+## 设计与实现要点
 
----
+- **调度同进程**：`app/web.py` 内的调度线程每 20 秒轮询一次，取代了早期版本依赖的 supercronic。启停与改时刻立即生效是这个设计的直接收益。
+- **配置双路径落盘**：`save_config()` 先尝试原子替换（`os.replace`），失败则回退「备份 + 原地写入」，兼容配置以单文件挂载进容器（此时目录不可写，无法 rename）的场景。
+- **时区固定** `TZ=Asia/Shanghai`。容器默认 UTC 会让 09:00 错 8 小时，这是定时类容器最常见的坑。
+- **密钥不进镜像**：`config.json` 挂载到 `/config/config.json`，换密钥不重建镜像。
+- **业务日志不写 stdout**：`logs/dingtalk_bot.log`、`logs/cron.log` 落盘，容器重建不丢。
 
-## 注意事项
+<details>
+<summary><b>目录结构</b></summary>
 
-1. **节假日表每年都要核对一次**。`holiday.py` 里的内置表来自国务院办公厅通知：
-   - 2026：国办发明电〔2025〕7号
-   - 2027：国办发明电〔2026〕10号
-
-   国办通常在每年 11 月底发布次年安排。**现在有两种改法**：
-   - 直接在 Web 管理台的「节假日」页签里改（推荐，改完立即生效，不用重建镜像）
-   - 或者改 `holiday.py` 里的 `_HOLIDAYS_BY_YEAR` / `_WORKDAYS_BY_YEAR` 后重建镜像
-
-   改完跑一遍回归测试确认：
-
-   ```bash
-   docker exec daily-reminder python3 /app/tests/test_holiday.py
-   ```
-
-2. **配置文件权限**：容器内以 uid 10001 运行，`config.json` 必须对该用户可读**且可写**（Web 端要写回）。
-   `deploy.sh` 以 root 执行时会自动 `chown 10001:10001` + `chmod 600`；手动设置则用：
-   ```bash
-   chown 10001:10001 config.json && chmod 600 config.json
-   ```
-   若既不改属主也不给 other 读权限，入口脚本会明确报「无读取权限」并退出，不会静默重启。
-
-3. **「近期节假日」倒计时跨年正常**。12 月底会提前显示下一年元旦与春节的倒计时，不会再显示「无」。
-
-4. **AQI 恒为「未知」**。项目从高德 `weatherInfo` 的 `lives` 接口取 `aqi` 字段，但该接口不返回此字段。要显示真实空气质量需另行接入高德 air 接口。
-
-5. **不要使用 `main.py daemon` 模式**。该模式存在缺陷：`guardian.py` 会以无参数方式拉起 `main.py`，而 `main.py` 无参数时会立即发送一次并退出，被守护进程反复拉起，最终每小时发满 5 次后放弃。容器默认走 Web 调度路径，不涉及此问题。
-
-6. **改配置后旧的机器人实例会被重建**。Web 端保存配置后立即重载，但已发出的消息不受影响。
-
----
-
-## 离线重建镜像（可选）
-
-源码工程在 `daily-reminder-docker/`，构建上下文保留了本地 wheel，构建过程不需要联网：
-
-```bash
-cd daily-reminder-docker
-VERSION=1.1.0 ./build.sh
+```
+daily-reminder/
+├── docker-compose.yml          编排定义
+├── deploy.sh                   一键部署 / 运维脚本
+├── config.example.json         配置模板（真实密钥不入库）
+├── SHA256SUMS                  部署件校验值（sha256sum -c 可验）
+└── daily-reminder-docker/      源码工程 = 构建上下文
+    ├── Dockerfile              完整构建
+    ├── Dockerfile.inherit      以旧版镜像为底的离线继承构建
+    ├── build.sh                构建 + 产物自检 + 打包 tar
+    ├── BUILD.md                构建说明
+    ├── requirements.txt        第三方依赖（只有 requests 与 lunardate）
+    ├── wheels/                 离线 wheel 及第三方许可证
+    ├── docker/entrypoint.sh    入口脚本（校验配置后可写性，再起服务）
+    ├── app/
+    │   ├── main.py             主流程：取天气 → 拼消息 → 推送
+    │   ├── holiday.py          放假安排表与三档判定
+    │   ├── web.py              管理台 HTTP 服务 + 调度线程
+    │   ├── webui/              前端（原生 HTML/CSS/JS）
+    │   ├── config_manager.py   配置读写、掩码、口令哈希
+    │   ├── pidlock.py          推送互斥锁
+    │   ├── weather.py          高德天气
+    │   └── dingtalk.py / wechatwork.py / feishu.py
+    └── tests/test_holiday.py   15 项节假日判定回归测试
 ```
 
-脚本会自动选择构建方式：本机有 `python:3.11-slim-bookworm` 走完整构建，否则用已有的 `daily-reminder:1.0.0` 做离线继承构建。
-详细说明见 `daily-reminder-docker/BUILD.md`。
+</details>
+
+## 维护：节假日表每年要核对一次
+
+国办通常在每年 11 月底发布次年放假安排。有两种改法：
+
+1. **在管理台「节假日」页签里改**（推荐），改完立即生效，不用重建镜像；
+2. 或改 `app/holiday.py` 里的 `_HOLIDAYS_BY_YEAR` / `_WORKDAYS_BY_YEAR` 后重建镜像。
+
+改完跑一遍回归测试：
+
+```bash
+docker exec daily-reminder python3 /app/tests/test_holiday.py
+```
+
+## 已知限制
+
+1. **AQI 恒为「未知」**。高德 `weatherInfo` 的 `lives` 接口不返回 `aqi` 字段，要显示真实空气质量需另接高德 air 接口。
+2. **农历依赖 `lunardate`（GPL-3.0）**。若使用场合不允许 GPL，可去掉该依赖，农历只影响「每日一句」的展示，不影响推送主流程。见 [wheels/LICENSES](daily-reminder-docker/wheels/LICENSES/README.md)。
+3. **`main.py daemon` 模式不可用**。`guardian.py` 会以无参数方式拉起 `main.py`，而后者无参数时会立即发送一次并退出，被守护进程反复拉起后触发限流放弃。容器默认走 Web 调度路径，不涉及此问题。
+4. **未随仓库提供预构建镜像**。镜像 tar 体积数百 MB，请用 `build.sh` 自行离线构建。
+
+## 许可
+
+本仓库尚未声明开源许可证；在明确授权前，默认保留所有权利。第三方组件各自遵循原许可证，全文见 [wheels/LICENSES](daily-reminder-docker/wheels/LICENSES/README.md)。
