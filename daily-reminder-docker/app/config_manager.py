@@ -8,6 +8,51 @@ from pathlib import Path
 # 获取模块所在目录
 MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# 数值型配置项：Web 表单提交上来的是字符串，写入后会让 range("3")、socket 超时
+# 这类调用直接抛 TypeError，整条取数链路失败。这里统一归一，读取与落盘两侧都兜底。
+# 值：(默认值, 允许的最小值)
+INT_KEYS = {
+    "retry_times": (3, 0),
+    "retry_delay": (5, 0),
+    "timeout": (10, 1),
+}
+
+# 布尔型配置项：bool("false") 是 True，必须按下表解析
+BOOL_KEYS = {
+    "scheduler_enabled": True,
+}
+
+_TRUE_WORDS = {"true", "1", "yes", "on"}
+_FALSE_WORDS = {"false", "0", "no", "off", ""}
+
+
+def coerce_int(value: Any, default: int, minimum: int = 0) -> int:
+    """把 "3" / "3.0" / 3 统一成 int；无法解析或越界时回落默认值。"""
+    if isinstance(value, bool):
+        return default
+    try:
+        number = int(float(str(value).strip()))
+    except (TypeError, ValueError):
+        return default
+    return number if number >= minimum else default
+
+
+def coerce_bool(value: Any, default: bool = True) -> bool:
+    """把 "false" / "0" / False 解析成 False，bool("false") 为 True 的坑由此避开。"""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    try:
+        word = str(value).strip().lower()
+    except Exception:
+        return default
+    if word in _TRUE_WORDS:
+        return True
+    if word in _FALSE_WORDS:
+        return False
+    return default
+
 
 class ConfigManager:
     def __init__(self, config_path: str = None):
@@ -23,12 +68,31 @@ class ConfigManager:
             try:
                 with open(self.config_path, 'r', encoding='utf-8') as f:
                     self._config = json.load(f)
+                self.normalize()
             except Exception as e:
                 print(f"配置文件加载失败: {e}")
                 self._config = self._get_default_config()
         else:
             self._config = self._get_default_config()
             self.save_config()
+
+    def normalize(self) -> None:
+        """
+        归一配置里各字段的类型。
+
+        调用点有三处：加载后、重载后、落盘前。这样即使配置里已经是字符串
+        （例如早期 Web 保存写进去的），也能就地纠正，并在下次保存时写回真类型。
+        """
+        for key, (default, minimum) in INT_KEYS.items():
+            if key in self._config:
+                self._config[key] = coerce_int(self._config[key], default, minimum)
+        for key, default in BOOL_KEYS.items():
+            if key in self._config:
+                self._config[key] = coerce_bool(self._config[key], default)
+        if "enabled_platforms" in self._config and not isinstance(self._config["enabled_platforms"], list):
+            self._config["enabled_platforms"] = ["dingtalk"]
+        if "cities" in self._config and not isinstance(self._config["cities"], list):
+            self._config["cities"] = []
 
     def _get_default_config(self) -> Dict[str, Any]:
         return {
@@ -65,6 +129,7 @@ class ConfigManager:
         这种情况下 /config 目录未必可写，且目标文件本身是挂载点（rename 会 EBUSY），
         原子替换必然失败 —— 此时退回「备份 + 原地写入」。
         """
+        self.normalize()
         payload = json.dumps(self._config, ensure_ascii=False, indent=4)
         directory = os.path.dirname(self.config_path) or "."
         tmp_path = os.path.join(directory, f".config.json.tmp.{os.getpid()}")
@@ -112,6 +177,7 @@ class ConfigManager:
             return
         self._config.clear()
         self._config.update(loaded)
+        self.normalize()
 
     def writable(self) -> bool:
         """配置文件是否可写（Web 在线编辑配置的前提）。"""
@@ -207,15 +273,15 @@ class ConfigManager:
 
     @property
     def retry_times(self) -> int:
-        return self._config.get("retry_times", 3)
+        return coerce_int(self._config.get("retry_times", 3), 3, 0)
 
     @property
     def retry_delay(self) -> int:
-        return self._config.get("retry_delay", 5)
+        return coerce_int(self._config.get("retry_delay", 5), 5, 0)
 
     @property
     def timeout(self) -> int:
-        return self._config.get("timeout", 10)
+        return coerce_int(self._config.get("timeout", 10), 10, 1)
 
     @property
     def web_password_hash(self) -> str:
@@ -229,11 +295,11 @@ class ConfigManager:
     @property
     def scheduler_enabled(self) -> bool:
         """定时推送总开关。关闭后 Web 端仍可手动推送。"""
-        return bool(self._config.get("scheduler_enabled", True))
+        return coerce_bool(self._config.get("scheduler_enabled", True), True)
 
     @scheduler_enabled.setter
     def scheduler_enabled(self, value: bool) -> None:
-        self._config["scheduler_enabled"] = bool(value)
+        self._config["scheduler_enabled"] = coerce_bool(value, True)
 
     def get(self, key: str, default: Any = None) -> Any:
         return self._config.get(key, default)

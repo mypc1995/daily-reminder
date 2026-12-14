@@ -2,7 +2,7 @@
 # 在目标 Linux 机器上构建并打包 daily-reminder 镜像。
 #
 #   ./build.sh              # 构建 + 打包 + 生成校验文件
-#   VERSION=1.2.0 ./build.sh
+#   VERSION=1.2.1 ./build.sh
 #
 # 构建方式自动二选一：
 #   1) 本机有 python:3.11-slim-bookworm  -> 走 Dockerfile（完整构建，不联网装依赖）
@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION="${VERSION:-1.1.0}"
+VERSION="${VERSION:-1.2.1}"
 IMAGE="daily-reminder:${VERSION}"
 TAR="daily-reminder-${VERSION}.tar"
 BASE="python:3.11-slim-bookworm"

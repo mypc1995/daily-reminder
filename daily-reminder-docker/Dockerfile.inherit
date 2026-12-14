@@ -5,7 +5,7 @@
 # 直接以旧镜像为底，只替换 /app 下的应用代码 —— Python 运行时、依赖、
 # supercronic、entrypoint、crontab、bot 用户全部继承，不需要联网，也不需要基础镜像。
 #
-#   docker build -f Dockerfile.inherit -t daily-reminder:1.1.0 .
+#   docker build -f Dockerfile.inherit -t daily-reminder:1.2.1 .
 FROM daily-reminder:1.0.0
 
 USER root

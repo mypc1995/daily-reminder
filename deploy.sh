@@ -9,7 +9,7 @@
 #   ./deploy.sh logs       跟踪容器日志
 #   ./deploy.sh stop       停止并移除容器
 #
-# 切换版本：IMAGE_TAG=daily-reminder:1.1.0 ./deploy.sh
+# 切换版本：IMAGE_TAG=daily-reminder:1.2.1 ./deploy.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 

@@ -3,7 +3,7 @@
 # 与 daily-reminder:1.0.0 的镜像构建历史逐条对齐（由该镜像的 history 反推重建）。
 # 离线可构建：依赖走本地 wheels/，不访问 PyPI。
 #
-#   docker build -t daily-reminder:1.1.0 .
+#   docker build -t daily-reminder:1.2.1 .
 #
 # 前提：本机已有 python:3.11-slim-bookworm 镜像。
 # 若本机无该基础镜像但已有 daily-reminder:1.0.0，请改用 Dockerfile.inherit。

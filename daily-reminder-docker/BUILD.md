@@ -75,7 +75,7 @@ invalid mount path: '[/app/logs]' mount path must be absolute
 
 ```bash
 docker pull python:3.11-slim-bookworm       # 离线环境先 docker load 基础镜像
-VERSION=1.1.0 ./build.sh
+VERSION=1.2.1 ./build.sh
 ```
 
 ### 方式二：离线继承构建（目标机无基础镜像时）
@@ -83,7 +83,7 @@ VERSION=1.1.0 ./build.sh
 目标机已经 `docker load` 过 `daily-reminder:1.0.0` 即可，**完全不需要联网**：
 
 ```bash
-VERSION=1.1.0 ./build.sh      # 脚本检测不到基础镜像时自动走 Dockerfile.inherit
+VERSION=1.2.1 ./build.sh      # 脚本检测不到基础镜像时自动走 Dockerfile.inherit
 ```
 
 继承构建只替换 `/app` 下的应用代码，Python 运行时、pip 依赖、entrypoint、`bot` 用户
@@ -92,26 +92,26 @@ VERSION=1.1.0 ./build.sh      # 脚本检测不到基础镜像时自动走 Docke
 ### 手动构建
 
 ```bash
-docker build -t daily-reminder:1.1.0 .                                    # 完整
-docker build -f Dockerfile.inherit -t daily-reminder:1.1.0 .               # 继承
-docker save daily-reminder:1.1.0 -o daily-reminder-1.1.0.tar
+docker build -t daily-reminder:1.2.1 .                                    # 完整
+docker build -f Dockerfile.inherit -t daily-reminder:1.2.1 .               # 继承
+docker save daily-reminder:1.2.1 -o daily-reminder-1.2.1.tar
 ```
 
 ## 部署到目标机
 
 ```bash
 # 1. 传输
-scp daily-reminder-1.1.0.tar root@目标机:/opt/daily-reminder/
+scp daily-reminder-1.2.1.tar root@目标机:/opt/daily-reminder/
 
 # 2. 校验
 cd /opt/daily-reminder
-sha256sum daily-reminder-1.1.0.tar
+sha256sum daily-reminder-1.2.1.tar
 
 # 3. 导入镜像
-docker load -i daily-reminder-1.1.0.tar
+docker load -i daily-reminder-1.2.1.tar
 
 # 4. 切版本号后重建容器
-export IMAGE_TAG=daily-reminder:1.1.0
+export IMAGE_TAG=daily-reminder:1.2.1
 docker compose up -d --force-recreate daily-reminder
 
 # 5. 放通 Web 管理端口（容器内 8090）

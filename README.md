@@ -84,10 +84,10 @@
 cd daily-reminder-docker
 
 # 方式 A：完整构建（需要本机已有 python:3.11-slim-bookworm）
-docker build -t daily-reminder:1.1.0 .
+docker build -t daily-reminder:1.2.1 .
 
 # 方式 B：打包成可离线分发的 tar（推荐，会顺带产出校验值）
-VERSION=1.1.0 ./build.sh
+VERSION=1.2.1 ./build.sh
 ```
 
 `build.sh` 会自动选择构建路径：本机有基础镜像走完整构建，否则以已有的旧版镜像做离线继承构建。详见 [BUILD.md](daily-reminder-docker/BUILD.md)。
@@ -111,7 +111,7 @@ chown 10001:10001 config.json && chmod 600 config.json
 ### 3. 启动
 
 ```bash
-docker load -i daily-reminder-1.1.0.tar   # 用现成 tar 时
+docker load -i daily-reminder-1.2.1.tar   # 用现成 tar 时
 docker compose up -d
 ```
 
@@ -154,6 +154,7 @@ docker compose up -d
 
 - **调度同进程**：`app/web.py` 内的调度线程每 20 秒轮询一次，取代了早期版本依赖的 supercronic。启停与改时刻立即生效是这个设计的直接收益。
 - **配置双路径落盘**：`save_config()` 先尝试原子替换（`os.replace`），失败则回退「备份 + 原地写入」，兼容配置以单文件挂载进容器（此时目录不可写，无法 rename）的场景。
+- **配置类型归一**：Web 表单提交的数值是字符串，`retry_times` 之类若原样落盘，`range("3")` 会抛 `TypeError` 让整条取数链路失败。`ConfigManager.normalize()` 在加载、重载、落盘三处统一归一，属性读取时再兜一层；`bool("false")` 是 `True` 的坑同样在这里处理。
 - **时区固定** `TZ=Asia/Shanghai`。容器默认 UTC 会让 09:00 错 8 小时，这是定时类容器最常见的坑。
 - **密钥不进镜像**：`config.json` 挂载到 `/config/config.json`，换密钥不重建镜像。
 - **业务日志不写 stdout**：`logs/dingtalk_bot.log`、`logs/cron.log` 落盘，容器重建不丢。

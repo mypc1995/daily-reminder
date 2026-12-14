@@ -33,7 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse, parse_qs
 
-from config_manager import config, masked_dict, mask_value
+from config_manager import config, coerce_bool, masked_dict, mask_value
 from logger import LoggerManager
 from holiday import holiday_manager, holidays_view
 from main import WeatherBot
@@ -669,7 +669,8 @@ class WebHandler(BaseHTTPRequestHandler):
             config.set(key, "" if new == "未配置" else new)
 
         if "scheduler_enabled" in data:
-            config.scheduler_enabled = bool(data["scheduler_enabled"])
+            # 交给 setter 做类型归一：bool("false") 是 True，不能直接转
+            config.scheduler_enabled = data["scheduler_enabled"]
 
         new_password = str(data.get("web_password") or "").strip()
         if new_password:
@@ -746,7 +747,8 @@ class WebHandler(BaseHTTPRequestHandler):
             return self._error(str(e))
         if not config.writable():
             return self._error("配置文件不可写，无法保存调度开关", 409)
-        enabled = bool(data.get("enabled", True))
+        # 前端可能回传字符串 "false"，必须按语义解析
+        enabled = coerce_bool(data.get("enabled", True), True)
         config.scheduler_enabled = enabled
         try:
             config.save_config()
