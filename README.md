@@ -2,14 +2,14 @@
 
 <p align="center">
   一个跑在内网、只依赖两个第三方包的天气定时推送机器人<br>
-  自带 Web 管理台 · 镜像完全离线 · 法定节假日自动静默
+  自带 Web 管理台 · 镜像自带全部依赖 · 法定节假日自动静默
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white" alt="Python 3.11">
   <img src="https://img.shields.io/badge/Docker-linux%2Famd64-2496ED?logo=docker&logoColor=white" alt="Docker linux/amd64">
   <img src="https://img.shields.io/badge/%E7%AC%AC%E4%B8%89%E6%96%B9%E4%BE%9D%E8%B5%96-2%20%E4%B8%AA-success" alt="两个第三方依赖">
-  <img src="https://img.shields.io/badge/%E5%A4%96%E7%BD%91%E4%BE%9D%E8%B5%96-%E9%9B%B6-brightgreen" alt="零外网依赖">
+  <img src="https://img.shields.io/badge/%E7%A6%BB%E7%BA%BF%E5%AE%89%E8%A3%85-%E9%9B%B6%E5%A4%96%E7%BD%91-success" alt="离线安装，零外网拉包">
   <img src="https://img.shields.io/badge/tests-15%20passed-brightgreen" alt="15 项测试">
   <img src="https://img.shields.io/badge/License-%E6%9C%AA%E5%A3%B0%E6%98%8E-lightgrey" alt="License 未声明">
 </p>
@@ -40,7 +40,7 @@
 | **口令鉴权** | PBKDF2 哈希存储，明文不落盘；首次启动生成随机口令 |
 | **推送互斥** | 定时、手动、命令行三路共用一把 PID 锁，并发时后到者跳过，不会重复刷屏 |
 | **非 root 运行** | 容器内 uid 10001，`config.json` 按 `600` 归属该用户 |
-| **完全离线** | 镜像 tar 自带 Python 运行时与全部依赖，目标机零外网 |
+| **离线安装** | 镜像 tar 自带 Python 运行时与全部依赖，构建与安装都不拉取任何包；运行期只需能出网访问高德、天行与钉钉 |
 
 ## 快速开始
 
@@ -175,7 +175,7 @@ docker exec daily-reminder python3 /app/tests/test_holiday.py
 1. **AQI 恒为「未知」**。高德 `weatherInfo` 的 `lives` 接口不返回 `aqi` 字段，要显示真实空气质量需另接高德 air 接口。
 2. **农历依赖 `lunardate`（GPL-3.0）**。若使用场合不允许 GPL，可去掉该依赖，农历只影响「每日一句」的展示，不影响推送主流程。见 [wheels/LICENSES](daily-reminder-docker/wheels/LICENSES/README.md)。
 3. **`main.py daemon` 模式不可用**。`guardian.py` 会以无参数方式拉起 `main.py`，而后者无参数时会立即发送一次并退出，被守护进程反复拉起后触发限流放弃。容器默认走 Web 调度路径，不涉及此问题。
-4. **未随仓库提供预构建镜像**。镜像 tar 体积数百 MB，请用 `build.sh` 自行离线构建。
+4. **未随仓库提供预构建镜像**。镜像 tar 约 48MB，请用 `build.sh` 自行离线构建。
 
 ## 许可
 
